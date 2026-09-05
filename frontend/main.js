@@ -2347,7 +2347,66 @@ document.getElementById("esq-view-select")?.addEventListener("change", (e) => {
   if (!(t instanceof HTMLSelectElement)) return;
   const id = parseInt(t.value, 10);
   if (Number.isFinite(id)) {
-    void loadSchematicViewDetail(id);
+    void refreshSchematicPanel(id);
+  }
+});
+
+/** Modo ESQ: ladder (unifilar sequencial) | tree (caminho à fonte + galhos). */
+let esqDisplayMode = "ladder";
+let esqLastDetail = null;
+let esqFocusEquipmentId = null;
+
+function setEsqDisplayMode(mode) {
+  esqDisplayMode = mode === "tree" ? "tree" : "ladder";
+  const btnL = document.getElementById("esq-mode-ladder");
+  const btnT = document.getElementById("esq-mode-tree");
+  const focusSel = document.getElementById("esq-focus-select");
+  const focusLbl = document.querySelector(".esq-focus-label");
+  const hint = document.getElementById("esq-tree-hint");
+  if (btnL) {
+    btnL.classList.toggle("is-active", esqDisplayMode === "ladder");
+    btnL.setAttribute("aria-pressed", esqDisplayMode === "ladder" ? "true" : "false");
+  }
+  if (btnT) {
+    btnT.classList.toggle("is-active", esqDisplayMode === "tree");
+    btnT.setAttribute("aria-pressed", esqDisplayMode === "tree" ? "true" : "false");
+  }
+  const showFocus = esqDisplayMode === "tree";
+  if (focusSel) {
+    focusSel.hidden = !showFocus;
+    focusSel.disabled = !showFocus;
+  }
+  if (focusLbl) focusLbl.hidden = !showFocus;
+  if (hint) hint.hidden = !showFocus;
+}
+
+async function refreshSchematicPanel(viewId) {
+  if (esqDisplayMode === "tree") {
+    await loadSchematicHierarchyFromView(viewId);
+  } else {
+    await loadSchematicViewDetail(viewId);
+  }
+}
+
+document.getElementById("esq-mode-ladder")?.addEventListener("click", () => {
+  setEsqDisplayMode("ladder");
+  const id = parseInt(document.getElementById("esq-view-select")?.value || "", 10);
+  if (Number.isFinite(id)) void refreshSchematicPanel(id);
+});
+
+document.getElementById("esq-mode-tree")?.addEventListener("click", () => {
+  setEsqDisplayMode("tree");
+  const id = parseInt(document.getElementById("esq-view-select")?.value || "", 10);
+  if (Number.isFinite(id)) void refreshSchematicPanel(id);
+});
+
+document.getElementById("esq-focus-select")?.addEventListener("change", (e) => {
+  const t = e.target;
+  if (!(t instanceof HTMLSelectElement)) return;
+  const eqId = parseInt(t.value, 10);
+  if (Number.isFinite(eqId)) {
+    esqFocusEquipmentId = eqId;
+    void loadSchematicHierarchy(eqId);
   }
 });
 
@@ -3605,6 +3664,198 @@ function renderSchematicDetail(detail) {
   )}</div>`;
 }
 
+function populateEsqFocusSelect(nodes) {
+  const sel = document.getElementById("esq-focus-select");
+  if (!sel) return;
+  const withEq = (nodes || []).filter((n) => n.equipment_id != null);
+  sel.innerHTML = withEq
+    .map(
+      (n) =>
+        `<option value="${escapeHtml(String(n.equipment_id))}">${escapeHtml(
+          String(n.label || n.equipment_location_desc || `#${n.equipment_id}`)
+        )}</option>`
+    )
+    .join("");
+  if (!withEq.length) {
+    sel.innerHTML = `<option value="">${escapeHtml(
+      uiText("UI_OP_ESQ_FOCUS_EMPTY", "Sem equipamentos ligados nesta vista")
+    )}</option>`;
+    return;
+  }
+  if (
+    esqFocusEquipmentId &&
+    withEq.some((n) => Number(n.equipment_id) === Number(esqFocusEquipmentId))
+  ) {
+    sel.value = String(esqFocusEquipmentId);
+  } else {
+    // Prefer leaf / last node with equipment
+    const last = withEq[withEq.length - 1];
+    esqFocusEquipmentId = Number(last.equipment_id);
+    sel.value = String(esqFocusEquipmentId);
+  }
+}
+
+function renderEsqTreeNodeHtml(node) {
+  if (!node) return "";
+  const classes = ["esq-tree-node"];
+  if (node.is_source) classes.push("esq-tree-node--source");
+  if (node.on_path) classes.push("esq-tree-node--path");
+  if (node.is_focus) classes.push("esq-tree-node--focus");
+  if (node.is_branch) classes.push("esq-tree-node--branch");
+  const type = node.type_label || node.type_code || "";
+  const lat = node.lat != null ? Number(node.lat) : NaN;
+  const lng = node.lng != null ? Number(node.lng) : NaN;
+  const mapBtn =
+    Number.isFinite(lat) && Number.isFinite(lng)
+      ? `<button type="button" class="mock-btn-ir esq-map-btn" data-lat="${lat}" data-lng="${lng}" data-map-source="gis">${escapeHtml(
+          uiText("UI_OP_GO_MAP", "Ir para")
+        )}</button>`
+      : "";
+  const kids = Array.isArray(node.children) ? node.children : [];
+  const kidsHtml = kids.length
+    ? `<ul class="esq-tree-children">${kids.map(renderEsqTreeNodeHtml).join("")}</ul>`
+    : "";
+  return `<li class="${classes.join(" ")}" data-equipment-id="${escapeHtml(String(node.id))}">
+    <div class="esq-tree-card">
+      <span class="esq-tree-badge">${escapeHtml(String(type || "—"))}</span>
+      <span class="esq-tree-label">${escapeHtml(String(node.label || node.location_desc || "—"))}</span>
+      ${mapBtn}
+    </div>
+    ${kidsHtml}
+  </li>`;
+}
+
+function renderSchematicHierarchy(data) {
+  const root = document.getElementById("esq-schematic-root");
+  if (!root || !data) return;
+  const path = Array.isArray(data.path_to_source) ? data.path_to_source : [];
+  const pathHtml = path
+    .map((p, i) => {
+      const isLast = i === path.length - 1;
+      const isFirst = i === 0;
+      return `<li class="esq-path-step${isFirst ? " esq-path-step--source" : ""}${
+        isLast ? " esq-path-step--focus" : ""
+      }"><span class="esq-path-label">${escapeHtml(
+        String(p.label || p.location_desc)
+      )}</span><span class="esq-path-type">${escapeHtml(
+        String(p.type_label || p.type_code || "")
+      )}</span></li>`;
+    })
+    .join('<li class="esq-path-arrow" aria-hidden="true">↓</li>');
+
+  const treeHtml = data.tree
+    ? `<ul class="esq-tree" role="tree">${renderEsqTreeNodeHtml(data.tree)}</ul>`
+    : `<p class="mock-hint">${escapeHtml(
+        uiText("UI_OP_ESQ_TREE_EMPTY", "Sem hierarquia para este equipamento.")
+      )}</p>`;
+
+  root.innerHTML = `
+    <div class="esq-schematic-header">
+      <span class="esq-schematic-name">${escapeHtml(
+        uiText("UI_OP_ESQ_MODE_TREE", "Árvore")
+      )}</span>
+      <span class="esq-schematic-badge">hierarchy</span>
+    </div>
+    <div class="esq-path-block">
+      <h5 class="esq-subheading">${escapeHtml(
+        uiText("UI_OP_ESQ_PATH_TITLE", "Caminho até a fonte")
+      )}</h5>
+      <ol class="esq-path-list">${pathHtml || `<li class="mock-hint">—</li>`}</ol>
+    </div>
+    <div class="esq-tree-block">
+      <h5 class="esq-subheading">${escapeHtml(
+        uiText("UI_OP_ESQ_TREE_TITLE", "Árvore da rede (galhos)")
+      )}</h5>
+      <p class="esq-tree-legend">
+        <span class="esq-legend esq-legend--path">${escapeHtml(
+          uiText("UI_OP_ESQ_LEGEND_PATH", "Caminho")
+        )}</span>
+        <span class="esq-legend esq-legend--focus">${escapeHtml(
+          uiText("UI_OP_ESQ_LEGEND_FOCUS", "Ponto seleccionado")
+        )}</span>
+        <span class="esq-legend esq-legend--branch">${escapeHtml(
+          uiText("UI_OP_ESQ_LEGEND_BRANCH", "Galho / ramo irmão")
+        )}</span>
+      </p>
+      ${treeHtml}
+    </div>`;
+}
+
+async function loadSchematicHierarchy(equipmentId) {
+  const root = document.getElementById("esq-schematic-root");
+  if (root) root.innerHTML = "";
+  setEsqStatusMessage(i18nCache.UI_OP_STATUS_LOADING_SCHEMATIC || "A carregar…", false);
+  try {
+    const r = await fetch(`/api/schematic/hierarchy?equipment_id=${equipmentId}`, {
+      headers: buildSessionHeaders(),
+    });
+    if (isForbiddenResponse(r)) {
+      setEsqStatusMessage("Sem privilégio para ESQ (module.esq).", true);
+      return;
+    }
+    if (!r.ok) {
+      setEsqStatusMessage(
+        i18nCache.UI_OP_ESQ_LOAD_FAIL || "Falha ao carregar hierarquia.",
+        true
+      );
+      return;
+    }
+    const data = await r.json();
+    setEsqStatusMessage("", false);
+    renderSchematicHierarchy(data);
+  } catch (e) {
+    console.error(e);
+    setEsqStatusMessage(
+      i18nCache.UI_OP_ESQ_LOAD_FAIL || "Falha ao carregar hierarquia.",
+      true
+    );
+  }
+}
+
+async function loadSchematicHierarchyFromView(viewId) {
+  setEsqStatusMessage(i18nCache.UI_OP_STATUS_LOADING_SCHEMATIC || "A carregar…", false);
+  try {
+    const r = await fetch(`/api/schematic/views/${viewId}`, {
+      headers: buildSessionHeaders(),
+    });
+    if (isForbiddenResponse(r)) {
+      setEsqStatusMessage("Sem privilégio para ESQ (module.esq).", true);
+      return;
+    }
+    if (!r.ok) throw new Error("view fail");
+    const detail = await r.json();
+    esqLastDetail = detail;
+    populateEsqFocusSelect(detail.nodes || []);
+    const eqId = esqFocusEquipmentId || Number(document.getElementById("esq-focus-select")?.value);
+    if (!Number.isFinite(eqId) || eqId < 1) {
+      setEsqStatusMessage(
+        uiText(
+          "UI_OP_ESQ_FOCUS_EMPTY",
+          "Esta vista não tem equipamentos GIS ligados. Escolha a vista «Árvore SE Centro»."
+        ),
+        true
+      );
+      const root = document.getElementById("esq-schematic-root");
+      if (root) {
+        root.innerHTML = `<p class="mock-hint">${escapeHtml(
+          uiText(
+            "UI_OP_ESQ_FOCUS_EMPTY",
+            "Sem equipamentos ligados nesta vista para montar a árvore."
+          )
+        )}</p>`;
+      }
+      return;
+    }
+    await loadSchematicHierarchy(eqId);
+  } catch (e) {
+    console.error(e);
+    setEsqStatusMessage(
+      i18nCache.UI_OP_ESQ_LOAD_FAIL || "Falha ao carregar o esquemático.",
+      true
+    );
+  }
+}
+
 async function loadSchematicViewDetail(id) {
   if (!id) return;
   const root = document.getElementById("esq-schematic-root");
@@ -3628,6 +3879,8 @@ async function loadSchematicViewDetail(id) {
       return;
     }
     const detail = await r.json();
+    esqLastDetail = detail;
+    populateEsqFocusSelect(detail.nodes || []);
     setEsqStatusMessage("", false);
     renderSchematicDetail(detail);
   } catch (e) {

@@ -8,7 +8,12 @@ const { geocodeQueryTooShort } = require('./lib/geocodeQuery');
 const { formatLocalStreetDisplayName } = require('./lib/localGeocodeFormat');
 const { createDefaultEventBus } = require('./lib/events/createEventBus');
 const { validateViewNodePatch } = require('./lib/schematic/validateViewNodePatch');
+const {
+  buildEquipmentTree,
+  annotateTreePath,
+} = require('./lib/schematic/buildHierarchyTree');
 const { eventRowToMongoShape } = require('./lib/events/eventRowToMongoShape');
+
 const {
   validateSpanCreate,
   validateSpanPatch,
@@ -2115,6 +2120,93 @@ app.get('/api/schematic/views', async (req, res) => {
       error:
         'Failed to list schematic views (verifique se infra/sql/16_schematic_schema.sql foi aplicado)',
     });
+  }
+});
+
+/**
+ * Hierarquia GIS: caminho do equipamento à fonte + árvore com galhos.
+ * GET /api/schematic/hierarchy?equipment_id=
+ * Usa gis.equipment.parent_equipment_id (POC 14 + 27).
+ */
+app.get('/api/schematic/hierarchy', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.esq'))) return;
+  const equipmentId = Number(req.query.equipment_id);
+  if (!Number.isInteger(equipmentId) || equipmentId < 1) {
+    return res.status(400).json({ error: 'equipment_id must be a positive integer' });
+  }
+  try {
+    const { rows: pathRows } = await pool.query(
+      `WITH RECURSIVE up AS (
+         SELECT e.id, e.parent_equipment_id, e.location_desc, e.type_id,
+                CASE WHEN e.geom IS NOT NULL THEN ST_Y(e.geom) END AS lat,
+                CASE WHEN e.geom IS NOT NULL THEN ST_X(e.geom) END AS lng,
+                0 AS depth
+         FROM gis.equipment e
+         WHERE e.id = $1
+         UNION ALL
+         SELECT p.id, p.parent_equipment_id, p.location_desc, p.type_id,
+                CASE WHEN p.geom IS NOT NULL THEN ST_Y(p.geom) END,
+                CASE WHEN p.geom IS NOT NULL THEN ST_X(p.geom) END,
+                up.depth + 1
+         FROM gis.equipment p
+         JOIN up ON p.id = up.parent_equipment_id
+         WHERE up.depth < 32
+       )
+       SELECT u.id, u.parent_equipment_id AS parent_id, u.location_desc AS label,
+              u.location_desc, u.lat, u.lng, u.depth,
+              et.code AS type_code, COALESCE(et.label_pt, et.label_en) AS type_label
+       FROM up u
+       LEFT JOIN ref.equipment_type et ON et.id = u.type_id
+       ORDER BY u.depth DESC`,
+      [equipmentId]
+    );
+    if (!pathRows.length) {
+      return res.status(404).json({ error: 'Equipment not found' });
+    }
+    const rootId = Number(pathRows[0].id);
+    const { rows: subtree } = await pool.query(
+      `WITH RECURSIVE down AS (
+         SELECT e.id, e.parent_equipment_id, e.location_desc, e.type_id,
+                CASE WHEN e.geom IS NOT NULL THEN ST_Y(e.geom) END AS lat,
+                CASE WHEN e.geom IS NOT NULL THEN ST_X(e.geom) END AS lng
+         FROM gis.equipment e
+         WHERE e.id = $1
+         UNION ALL
+         SELECT c.id, c.parent_equipment_id, c.location_desc, c.type_id,
+                CASE WHEN c.geom IS NOT NULL THEN ST_Y(c.geom) END,
+                CASE WHEN c.geom IS NOT NULL THEN ST_X(c.geom) END
+         FROM gis.equipment c
+         JOIN down ON c.parent_equipment_id = down.id
+       )
+       SELECT d.id, d.parent_equipment_id AS parent_id, d.location_desc AS label,
+              d.location_desc, d.lat, d.lng,
+              et.code AS type_code, COALESCE(et.label_pt, et.label_en) AS type_label
+       FROM down d
+       LEFT JOIN ref.equipment_type et ON et.id = d.type_id
+       ORDER BY d.id`,
+      [rootId]
+    );
+    const pathIds = pathRows.map((r) => Number(r.id));
+    const tree = annotateTreePath(buildEquipmentTree(subtree, rootId), pathIds, equipmentId);
+    res.json({
+      focus_id: equipmentId,
+      root_id: rootId,
+      path_to_source: pathRows.map((r) => ({
+        id: Number(r.id),
+        parent_id: r.parent_id != null ? Number(r.parent_id) : null,
+        label: r.label,
+        type_code: r.type_code,
+        type_label: r.type_label,
+        location_desc: r.location_desc,
+        lat: r.lat != null ? Number(r.lat) : null,
+        lng: r.lng != null ? Number(r.lng) : null,
+        depth_from_focus: Number(r.depth),
+      })),
+      tree,
+    });
+  } catch (error) {
+    console.error('GET /api/schematic/hierarchy', error);
+    res.status(500).json({ error: 'Failed to build network hierarchy' });
   }
 });
 

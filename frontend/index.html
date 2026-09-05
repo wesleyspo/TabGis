@@ -597,7 +597,15 @@
                   <label for="esq-view-select" class="esq-label" data-i18n="UI_OP_ESQ_SELECT_VIEW">Vista esquemática</label>
                   <select id="esq-view-select" class="esq-select" disabled aria-label="Vista esquemática">
                   </select>
+                  <span class="esq-mode-group" role="group" aria-label="Modo de visualização">
+                    <button type="button" id="esq-mode-ladder" class="esq-mode-btn is-active" aria-pressed="true" data-i18n="UI_OP_ESQ_MODE_LADDER">Unifilar</button>
+                    <button type="button" id="esq-mode-tree" class="esq-mode-btn" aria-pressed="false" data-i18n="UI_OP_ESQ_MODE_TREE">Árvore</button>
+                  </span>
+                  <label for="esq-focus-select" class="esq-label esq-focus-label" data-i18n="UI_OP_ESQ_FOCUS_NODE" hidden>Ponto de partida</label>
+                  <select id="esq-focus-select" class="esq-select esq-focus-select" disabled hidden aria-label="Ponto de partida">
+                  </select>
                 </div>
+                <p class="mock-hint esq-tree-hint" id="esq-tree-hint" hidden data-i18n="UI_OP_ESQ_TREE_HINT">Seleccione um nó: o caminho até a fonte fica destacado; os galhos laterais mostram ramos irmãos.</p>
                 <div id="esq-schematic-root" class="esq-schematic-root" aria-live="polite">
                   <p class="mock-hint esq-schematic-prompt">Abra esta guia para carregar o unifilar.</p>
                 </div>

@@ -4,7 +4,7 @@
 > Este ficheiro é a fonte de verdade do estado operacional do TabGis.
 > Actualize-o sempre que um componente mudar de estado.
 
-**Última actualização de retoma:** 2026-09-05 — E3 links ordem↔equipamento↔consumidor + D3 refresh; push origin/main OK.
+**Última actualização de retoma:** 2026-09-05 — ESQ modo Árvore (caminho à fonte + galhos) via `parent_equipment_id`.
 
 ---
 
@@ -110,7 +110,7 @@ git push origin v0.1.0           # ou: git push origin --tags
 | `infra-geoserver-1` | `oscarfonts/geoserver:latest` | **8080** | WMS / WFS / SLD |
 | `infra-tileserver-1` | `maptiler/tileserver-gl:latest` | **8081** | MBTiles raster (satélite local) |
 | `infra-web-1` | `nginx:alpine` | **8088** | Frontend + proxy `/geoserver`, `/tiles`, `/api` |
-| `infra-api-1` | build `backend/` (Node) | **3000** | API REST (via `:8088/api/`): `GET /api/translations/:lang`; `GET/POST/PATCH /api/users`, `PATCH /api/users/:id/group`; `GET /api/security/groups`, `GET /api/security/privileges`, `GET /api/security/users/:id/effective-access`, `PUT /api/security/groups/:id/privileges`; `GET/PATCH /api/work-orders`; `GET/POST/PATCH` folha e tarefas em `/api/work-orders/:id`…; `GET /api/geocode`, `GET /api/geocode-local`; **`GET`/`PUT /api/ref/types`**; `GET /api/teams`; `GET /api/mwm/demo-routes`, **`GET /api/mwm/team-routes`**, **`GET /api/mwm/displacements`**; `GET /api/oms/work-orders/aggregate`; `GET /api/oms/work-orders`; `GET /api/audit/operations-archive`; **`GET /api/schematic/views`**, **`GET /api/schematic/views/:id`**, **`PATCH /api/schematic/views/:viewId/nodes/:nodeId`**; **`GET /api/events`**, **`GET /api/events/export`** (cursor `after_id`, opcional `shape=mongo` — ver `docs/mds/EVENTS_ARCHITECTURE.md`); **`GET /api/topology/meta`**, **`GET`/`POST /api/topology/spans`**, **`GET`/`PATCH`/`DELETE /api/topology/spans/:id`**, **`POST /api/topology/maintenance/prune`** (topologia PostGIS nativa com edição transacional e manutenção — ver `docs/mds/TOPOLOGY_NATIVE_POSTGIS.md`). Com **`SECURITY_ENFORCE=1`**: header obrigatório **`X-TabGis-User-Id`** e privilégios por rota (`module.oms`, `module.mwm`, `module.aud`, **`module.esq`**, etc.; catálogo em `security.privilege` via `18_security_groups_privileges.sql`). |
+| `infra-api-1` | build `backend/` (Node) | **3000** | API REST (via `:8088/api/`): `GET /api/translations/:lang`; `GET/POST/PATCH /api/users`, `PATCH /api/users/:id/group`; `GET /api/security/groups`, `GET /api/security/privileges`, `GET /api/security/users/:id/effective-access`, `PUT /api/security/groups/:id/privileges`; `GET/PATCH /api/work-orders`; `GET/POST/PATCH` folha e tarefas em `/api/work-orders/:id`…; `GET /api/geocode`, `GET /api/geocode-local`; **`GET`/`PUT /api/ref/types`**; `GET /api/teams`; `GET /api/mwm/demo-routes`, **`GET /api/mwm/team-routes`**, **`GET /api/mwm/displacements`**; `GET /api/oms/work-orders/aggregate`; `GET /api/oms/work-orders`; `GET /api/audit/operations-archive`; **`GET /api/schematic/views`**, **`GET /api/schematic/views/:id`**, **`GET /api/schematic/hierarchy`**, **`PATCH /api/schematic/views/:viewId/nodes/:nodeId`**; **`GET /api/events`**, **`GET /api/events/export`** (cursor `after_id`, opcional `shape=mongo` — ver `docs/mds/EVENTS_ARCHITECTURE.md`); **`GET /api/topology/meta`**, **`GET`/`POST /api/topology/spans`**, **`GET`/`PATCH`/`DELETE /api/topology/spans/:id`**, **`POST /api/topology/maintenance/prune`** (topologia PostGIS nativa com edição transacional e manutenção — ver `docs/mds/TOPOLOGY_NATIVE_POSTGIS.md`). Com **`SECURITY_ENFORCE=1`**: header obrigatório **`X-TabGis-User-Id`** e privilégios por rota (`module.oms`, `module.mwm`, `module.aud`, **`module.esq`**, etc.; catálogo em `security.privilege` via `18_security_groups_privileges.sql`). |
 | `infra-mongodb-1` | `mongo:latest` | **27017** | Opcional / legado — trilha de eventos canónica em Postgres (`events`); ver `docs/mds/EVENTS_ARCHITECTURE.md` |
 
 ### Portas de acesso (de outro notebook na mesma rede ou via SSH tunnel)
@@ -197,6 +197,7 @@ Script de geração: `infra/scripts/setup_municipios_alvo_sp.sh`
 | `infra/sql/24_mwm_team_routes_48h_demo.sql` | Seed idempotente `operations.team_route` (source `demo_seed_48h`, janela 48h, **encaixe em vias**) + deslocamentos equipa–ordem | `docs/mds/OPERATIONS_MWM.md` |
 | `infra/sql/25_landbase_route_snap_vias.sql` | Funções `landbase.route_line_snapped_to_vias`, `snap_point_to_nearest_via`, `route_patrol_nearest_via` | `docs/mds/OPERATIONS_MWM.md` |
 | `infra/sql/26_gis_link_orders_equipment.sql` | Liga `equipment_code` das ordens a `gis.equipment` + consumidores demo (E3) | — |
+| `infra/sql/27_schematic_hierarchy_tree.sql` | Hierarquia GIS (trafos) + vista `demo_tree_se` com ramos | aba ESQ modo Árvore |
 | `infra/scripts/apply_poc_test_mass.sh` | Executa o SQL 14 contra o contentor `db` (`psql`) | — |
 | `infra/scripts/repair_geosampa_mbtiles.py` | Reparação incremental do MBTiles GeoSampa (só tiles em falta na tabela `tiles`) | `docs/mds/GeoSampa_offline_tecnico.md` |
 | `infra/scripts/repair_geosampa_offline_mbtiles.sh` | Wrapper venv para a reparação; típico em background: `nohup … >> /tmp/geosampa_repair.log &` | `docs/mds/GeoSampa_offline_operacao.md` |
@@ -413,7 +414,7 @@ Para continuar o desenvolvimento neste repositório a partir de outro notebook:
 | E1 | Padrão único de painel detalhe (OMS folha como modelo) | ✅ detalhe ordem+equipa+GIS |
 | E2 | `GET /api/equipment/:id`, `GET /api/consumers/:id` (ou agregador GIS) | ✅ |
 | E3 | Ligação ordem ↔ equipamento ↔ consumidor na UI e no mapa | ✅ `/links` + seed 26 |
-| E4 | Enriquecer ESQ com ficha de nó (equipamento + «Ir para o mapa») | 🔶 Parcial |
+| E4 | Enriquecer ESQ com ficha de nó + hierarquia árvore (caminho à fonte) | ✅ modo Árvore + `/hierarchy` |
 
 ### Dinamismo
 

@@ -37,6 +37,12 @@
   /* Topbar fixa — manter alinhada com help.html e layout split/CCC */
   --topbar-height: 60px;
 
+  /* Scrollbars — cinza neutro, legível em UI escura e sobre o mapa */
+  --scrollbar-size: 10px;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #475569;
+  --scrollbar-thumb-hover: #64748b;
+
   --font: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
@@ -48,6 +54,119 @@ html, body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Scrollbars da UI (não usar * — parte o Leaflet / tiles) */
+html,
+body,
+.left-panel,
+.operacao-panels,
+.operacao-panel,
+.oper-detail-pane__body,
+.oper-detail-scroll,
+.mock-table-wrap,
+.checkbox-list,
+.modal-body,
+.modal-content,
+.ref-types-modal-body,
+.oms-orders-table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.left-panel::-webkit-scrollbar,
+.operacao-panels::-webkit-scrollbar,
+.operacao-panel::-webkit-scrollbar,
+.oper-detail-pane__body::-webkit-scrollbar,
+.oper-detail-scroll::-webkit-scrollbar,
+.mock-table-wrap::-webkit-scrollbar,
+.checkbox-list::-webkit-scrollbar,
+.modal-body::-webkit-scrollbar,
+.modal-content::-webkit-scrollbar,
+.ref-types-modal-body::-webkit-scrollbar,
+.oms-orders-table-scroll::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+.left-panel::-webkit-scrollbar-track,
+.operacao-panels::-webkit-scrollbar-track,
+.operacao-panel::-webkit-scrollbar-track,
+.oper-detail-pane__body::-webkit-scrollbar-track,
+.oper-detail-scroll::-webkit-scrollbar-track,
+.mock-table-wrap::-webkit-scrollbar-track,
+.checkbox-list::-webkit-scrollbar-track,
+.modal-body::-webkit-scrollbar-track,
+.modal-content::-webkit-scrollbar-track,
+.ref-types-modal-body::-webkit-scrollbar-track,
+.oms-orders-table-scroll::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+.left-panel::-webkit-scrollbar-thumb,
+.operacao-panels::-webkit-scrollbar-thumb,
+.operacao-panel::-webkit-scrollbar-thumb,
+.oper-detail-pane__body::-webkit-scrollbar-thumb,
+.oper-detail-scroll::-webkit-scrollbar-thumb,
+.mock-table-wrap::-webkit-scrollbar-thumb,
+.checkbox-list::-webkit-scrollbar-thumb,
+.modal-body::-webkit-scrollbar-thumb,
+.modal-content::-webkit-scrollbar-thumb,
+.ref-types-modal-body::-webkit-scrollbar-thumb,
+.oms-orders-table-scroll::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover,
+.left-panel::-webkit-scrollbar-thumb:hover,
+.operacao-panels::-webkit-scrollbar-thumb:hover,
+.operacao-panel::-webkit-scrollbar-thumb:hover,
+.oper-detail-pane__body::-webkit-scrollbar-thumb:hover,
+.oper-detail-scroll::-webkit-scrollbar-thumb:hover,
+.mock-table-wrap::-webkit-scrollbar-thumb:hover,
+.checkbox-list::-webkit-scrollbar-thumb:hover,
+.modal-body::-webkit-scrollbar-thumb:hover,
+.modal-content::-webkit-scrollbar-thumb:hover,
+.ref-types-modal-body::-webkit-scrollbar-thumb:hover,
+.oms-orders-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html::-webkit-scrollbar-corner,
+body::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Mapa Leaflet: sem chrome de scrollbar nos panes/tiles */
+.leaflet-container,
+.leaflet-container *,
+#map,
+#map * {
+  scrollbar-width: none;
+}
+
+.leaflet-container::-webkit-scrollbar,
+.leaflet-container *::-webkit-scrollbar,
+#map::-webkit-scrollbar,
+#map *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none;
 }
 
 /* ── App shell ───────────────────────────────────────────── */
@@ -478,7 +597,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   max-height: 180px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--border-input) transparent;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1320,12 +1439,18 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 }
 
 .operacao-tab-bar::-webkit-scrollbar {
-  height: 6px;
+  height: var(--scrollbar-size);
 }
 
 .operacao-tab-bar::-webkit-scrollbar-thumb {
-  background: var(--border-input);
-  border-radius: 3px;
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.operacao-tab-bar::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
 }
 
 .operacao-tab {
@@ -2832,5 +2957,208 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
     border-left: 2px dashed var(--text-muted, #64748b);
     height: 20px;
   }
+}
+
+/* ESQ — modo árvore (caminho à fonte + galhos) */
+.esq-mode-group {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.esq-mode-btn {
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-input);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.esq-mode-btn.is-active {
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-section));
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border-input));
+  color: var(--text-primary);
+}
+
+.esq-subheading {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.esq-path-block,
+.esq-tree-block {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: var(--bg-section);
+}
+
+.esq-path-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.esq-path-step {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-input));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.esq-path-step--source {
+  border-color: #38bdf8;
+}
+
+.esq-path-step--focus {
+  background: color-mix(in srgb, #22c55e 16%, var(--bg-input));
+  border-color: #22c55e;
+}
+
+.esq-path-label {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.esq-path-type {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.esq-path-arrow {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.2;
+  list-style: none;
+}
+
+.esq-tree-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 0 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.esq-legend::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.esq-legend--path::before {
+  background: #38bdf8;
+}
+
+.esq-legend--focus::before {
+  background: #22c55e;
+}
+
+.esq-legend--branch::before {
+  background: #94a3b8;
+}
+
+.esq-tree,
+.esq-tree-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.esq-tree-children {
+  margin-left: 18px;
+  padding-left: 14px;
+  border-left: 2px solid #475569;
+}
+
+.esq-tree-node {
+  position: relative;
+  margin: 6px 0;
+}
+
+.esq-tree-node::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 16px;
+  width: 12px;
+  height: 2px;
+  background: #475569;
+}
+
+.esq-tree > .esq-tree-node::before {
+  display: none;
+}
+
+.esq-tree-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-input);
+  background: var(--bg-input);
+}
+
+.esq-tree-node--path > .esq-tree-card {
+  border-color: #38bdf8;
+  box-shadow: inset 3px 0 0 #38bdf8;
+}
+
+.esq-tree-node--focus > .esq-tree-card {
+  border-color: #22c55e;
+  box-shadow: inset 3px 0 0 #22c55e;
+  background: color-mix(in srgb, #22c55e 12%, var(--bg-input));
+}
+
+.esq-tree-node--branch > .esq-tree-card {
+  opacity: 0.78;
+  border-style: dashed;
+}
+
+.esq-tree-node--source > .esq-tree-card {
+  border-color: #38bdf8;
+}
+
+.esq-tree-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.esq-tree-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.esq-tree-hint {
+  margin: 0 0 8px;
 }
 
