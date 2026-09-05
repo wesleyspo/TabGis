@@ -4,7 +4,7 @@
 > Este ficheiro é a fonte de verdade do estado operacional do TabGis.
 > Actualize-o sempre que um componente mudar de estado.
 
-**Última actualização de retoma:** 2026-09-04 — M5b commitado + L2/L4 MWM (PATCH deslocamentos e última posição) + decisão de routing (L1).
+**Última actualização de retoma:** 2026-09-05 — E3 links ordem↔equipamento↔consumidor + D3 refresh; push origin/main OK.
 
 ---
 
@@ -23,6 +23,8 @@
 - **Mapa:** vias WMS com `maxZoom` alinhado, pane `roads`, SLD com contornos escuros sobre satélite; marcadores OMS em triângulo com «!».
 - **API logística:** `PATCH /api/mwm/displacements/:id`, `PATCH /api/teams/:id` (última posição + status).
 - **Routing (L1):** decisão documentada — pgRouting preferido vs OSRM/Valhalla; runbook em `OPERATIONS_MWM.md` §6.
+- **E3:** `GET /api/work-orders/:id/links` + seed `26` (equipment_code → gis.equipment → consumidores); detalhe OMS enriquecido.
+- **D3:** refresh grelha OMS + overlay MWM após guardar folha.
 
 ---
 
@@ -194,6 +196,7 @@ Script de geração: `infra/scripts/setup_municipios_alvo_sp.sh`
 | `infra/sql/23_topology_prune_orphan_primitives.sql` | `gis.prune_orphan_topology_primitives(dry_run)`: remove arestas órfãs (`ST_RemEdgeModFace`) e nós isolados (`ST_RemIsoNode`) da topologia; exposta em `POST /api/topology/maintenance/prune` | `docs/mds/TOPOLOGY_NATIVE_POSTGIS.md` §5 |
 | `infra/sql/24_mwm_team_routes_48h_demo.sql` | Seed idempotente `operations.team_route` (source `demo_seed_48h`, janela 48h, **encaixe em vias**) + deslocamentos equipa–ordem | `docs/mds/OPERATIONS_MWM.md` |
 | `infra/sql/25_landbase_route_snap_vias.sql` | Funções `landbase.route_line_snapped_to_vias`, `snap_point_to_nearest_via`, `route_patrol_nearest_via` | `docs/mds/OPERATIONS_MWM.md` |
+| `infra/sql/26_gis_link_orders_equipment.sql` | Liga `equipment_code` das ordens a `gis.equipment` + consumidores demo (E3) | — |
 | `infra/scripts/apply_poc_test_mass.sh` | Executa o SQL 14 contra o contentor `db` (`psql`) | — |
 | `infra/scripts/repair_geosampa_mbtiles.py` | Reparação incremental do MBTiles GeoSampa (só tiles em falta na tabela `tiles`) | `docs/mds/GeoSampa_offline_tecnico.md` |
 | `infra/scripts/repair_geosampa_offline_mbtiles.sh` | Wrapper venv para a reparação; típico em background: `nohup … >> /tmp/geosampa_repair.log &` | `docs/mds/GeoSampa_offline_operacao.md` |
@@ -407,9 +410,9 @@ Para continuar o desenvolvimento neste repositório a partir de outro notebook:
 
 | # | Tarefa | Estado |
 |---|--------|--------|
-| E1 | Padrão único de painel detalhe (OMS folha como modelo) | 🔶 Parcial |
+| E1 | Padrão único de painel detalhe (OMS folha como modelo) | ✅ detalhe ordem+equipa+GIS |
 | E2 | `GET /api/equipment/:id`, `GET /api/consumers/:id` (ou agregador GIS) | ✅ |
-| E3 | Ligação ordem ↔ equipamento ↔ consumidor na UI e no mapa | ⏳ |
+| E3 | Ligação ordem ↔ equipamento ↔ consumidor na UI e no mapa | ✅ `/links` + seed 26 |
 | E4 | Enriquecer ESQ com ficha de nó (equipamento + «Ir para o mapa») | 🔶 Parcial |
 
 ### Dinamismo
@@ -418,7 +421,7 @@ Para continuar o desenvolvimento neste repositório a partir de outro notebook:
 |---|--------|--------|
 | D1 | Documentar contrato `events.append_event` para módulos externos | ✅ `EVENTS_ARCHITECTURE.md` |
 | D2 | Webhook/sink opcional pós-mutação (ordem, topologia, MWM) | ⏳ |
-| D3 | Refresh automático grelha OMS / overlay MWM após PATCH | ⏳ |
+| D3 | Refresh automático grelha OMS / overlay MWM após PATCH | ✅ após guardar folha |
 | D4 | `config.parameter` exposto na UI (subset operacional) | ⏳ |
 
 ### Auditoria

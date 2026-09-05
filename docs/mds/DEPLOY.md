@@ -28,6 +28,8 @@ Para **topologia nativa de rede** (`postgis_topology`, segmentos lineares `gis.n
 
 Para **rotas operacionais 48h / deslocamentos MWM** (`operations.team_route`, `team_order_displacement`): aplicar **`infra/sql/25_landbase_route_snap_vias.sql`** e **`infra/sql/24_mwm_team_routes_48h_demo.sql`** — rotas encaixadas em `landbase.vias_alvo_sp` (ver **`docs/mds/OPERATIONS_MWM.md`**).
 
+Para **ligação ordem↔equipamento↔consumidor (E3)**: **`infra/sql/26_gis_link_orders_equipment.sql`**.
+
 ## Diagnostico rapido
 - Preferir acesso via `:8088` para garantir same-origin (`/geoserver`, `/tiles`, `/api`).
 - Em caso de recreacao do TileServer, reiniciar `web` para re-resolver DNS interno Docker.

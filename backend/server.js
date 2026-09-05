@@ -1350,6 +1350,37 @@ app.get('/api/equipment/:id', async (req, res) => {
   }
 });
 
+/**
+ * Lookup equipamento por código de negócio (location_desc = code).
+ * GET /api/equipment?code=TR-1004
+ */
+app.get('/api/equipment', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
+  const code = String(req.query.code || '').trim();
+  if (!code) {
+    return res.status(400).json({ error: 'Query code is required' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT e.id, e.location_desc,
+              CASE WHEN e.geom IS NOT NULL THEN ST_Y(e.geom) END AS lat,
+              CASE WHEN e.geom IS NOT NULL THEN ST_X(e.geom) END AS lng,
+              et.code AS type_code,
+              et.label_pt AS type_label_pt
+       FROM gis.equipment e
+       LEFT JOIN ref.equipment_type et ON et.id = e.type_id
+       WHERE e.location_desc = $1
+       LIMIT 1`,
+      [code]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Equipment not found' });
+    res.json(rows[0]);
+  } catch (error) {
+    console.error('GET /api/equipment', error);
+    res.status(500).json({ error: 'Failed to lookup equipment' });
+  }
+});
+
 /** GET /api/consumers/:id — ficha canónica GIS (E2). */
 app.get('/api/consumers/:id', async (req, res) => {
   if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
@@ -1374,6 +1405,107 @@ app.get('/api/consumers/:id', async (req, res) => {
   } catch (error) {
     console.error('GET /api/consumers/:id', error);
     res.status(500).json({ error: 'Failed to load consumer' });
+  }
+});
+
+/**
+ * Lista consumidores (filtro opcional equipment_id).
+ * GET /api/consumers?equipment_id=2&limit=20
+ */
+app.get('/api/consumers', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
+  const equipmentId = req.query.equipment_id != null && req.query.equipment_id !== ''
+    ? Number(req.query.equipment_id)
+    : null;
+  if (equipmentId != null && (!Number.isInteger(equipmentId) || equipmentId < 1)) {
+    return res.status(400).json({ error: 'equipment_id must be a positive integer' });
+  }
+  const limit = Math.min(Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50), 200);
+  try {
+    const vals = [];
+    let where = '';
+    if (equipmentId != null) {
+      vals.push(equipmentId);
+      where = `WHERE c.equipment_id = $${vals.length}`;
+    }
+    vals.push(limit);
+    const { rows } = await pool.query(
+      `SELECT c.id, c.account_number, c.equipment_id, c.last_name, c.first_name,
+              c.location_desc, c.utility_domain,
+              CASE WHEN c.geom IS NOT NULL THEN ST_Y(c.geom) END AS lat,
+              CASE WHEN c.geom IS NOT NULL THEN ST_X(c.geom) END AS lng
+       FROM gis.consumer c
+       ${where}
+       ORDER BY c.id
+       LIMIT $${vals.length}`,
+      vals
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error('GET /api/consumers', error);
+    res.status(500).json({ error: 'Failed to list consumers' });
+  }
+});
+
+/**
+ * Ligação ordem ↔ equipamento ↔ consumidores (E3).
+ * GET /api/work-orders/:id/links
+ */
+app.get('/api/work-orders/:id/links', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isFinite(id) || id < 1) {
+    return res.status(400).json({ error: 'Invalid work order id' });
+  }
+  try {
+    const { rows: orderRows } = await pool.query(
+      `SELECT wo.id, wo.order_code, wo.equipment_code, wo.feeder_code,
+              wo.focus_lat, wo.focus_lng, wo.summary, wo.status,
+              t.team_code
+       FROM operations.work_order wo
+       LEFT JOIN operations.team t ON t.id = wo.assigned_team_id
+       WHERE wo.id = $1`,
+      [id]
+    );
+    if (!orderRows.length) {
+      return res.status(404).json({ error: 'Work order not found' });
+    }
+    const order = orderRows[0];
+    let equipment = null;
+    if (order.equipment_code) {
+      const { rows: eqRows } = await pool.query(
+        `SELECT e.id, e.location_desc AS code,
+                CASE WHEN e.geom IS NOT NULL THEN ST_Y(e.geom) END AS lat,
+                CASE WHEN e.geom IS NOT NULL THEN ST_X(e.geom) END AS lng,
+                et.code AS type_code,
+                et.label_pt AS type_label_pt
+         FROM gis.equipment e
+         LEFT JOIN ref.equipment_type et ON et.id = e.type_id
+         WHERE e.location_desc = $1
+         LIMIT 1`,
+        [order.equipment_code]
+      );
+      equipment = eqRows[0] || null;
+    }
+    let consumers = [];
+    if (equipment) {
+      const { rows: cRows } = await pool.query(
+        `SELECT c.id, c.account_number, c.equipment_id, c.last_name, c.first_name,
+                c.location_desc,
+                CASE WHEN c.geom IS NOT NULL THEN ST_Y(c.geom) END AS lat,
+                CASE WHEN c.geom IS NOT NULL THEN ST_X(c.geom) END AS lng
+         FROM gis.consumer c
+         WHERE c.equipment_id = $1
+         ORDER BY c.id
+         LIMIT 50`,
+        [equipment.id]
+      );
+      consumers = cRows;
+    }
+    res.json({ order, equipment, consumers });
+  } catch (error) {
+    console.error('GET /api/work-orders/:id/links', error);
+    res.status(500).json({ error: 'Failed to load work order links' });
   }
 });
 

@@ -427,8 +427,9 @@ DDL: `infra/sql/16_schematic_schema.sql`; ligação opcional de nós a inventár
 
 | Tabela | API |
 |--------|-----|
-| `gis.equipment` | `GET /api/equipment/:id` |
-| `gis.consumer` | `GET /api/consumers/:id` |
+| `gis.equipment` | `GET /api/equipment/:id`, `GET /api/equipment?code=` |
+| `gis.consumer` | `GET /api/consumers/:id`, `GET /api/consumers?equipment_id=` |
+| `operations.work_order` ↔ GIS | `GET /api/work-orders/:id/links` (E3) |
 
 **Camada de UI (MWM):** lista de equipas + resumo de rotas 48h + overlay no mapa. Detalhe de ficha de ordem/equipa (E1) ainda em curso.
 

@@ -1349,6 +1349,16 @@ function renderOperDetailPlaceholder() {
 function renderOperDetailWorkOrder(r) {
   const body = operDetailBodyEl();
   if (!body || !r) return;
+  void loadAndRenderOperDetailWorkOrder(r);
+}
+
+/**
+ * Detalhe unificado da ordem (E1/E3): ficha + equipamento + consumidores.
+ * @param {Record<string, unknown>} r
+ */
+async function loadAndRenderOperDetailWorkOrder(r) {
+  const body = operDetailBodyEl();
+  if (!body || !r) return;
   const title = uiText("UI_OP_DETAIL_ORDER", "Ordem de serviço");
   const loc = [r.municipality_name, r.neighborhood_name].filter(Boolean).join(" · ") || "—";
   const lines = [
@@ -1372,7 +1382,94 @@ function renderOperDetailWorkOrder(r) {
         `<tr><th>${escapeHtml(k)}</th><td>${escapeHtml(String(v))}</td></tr>`
     )
     .join("");
-  body.innerHTML = `<h4 class="oper-detail-heading">${escapeHtml(title)}</h4><table class="oper-detail-table"><tbody>${rows}</tbody></table>`;
+  body.innerHTML = `<h4 class="oper-detail-heading">${escapeHtml(title)}</h4><table class="oper-detail-table"><tbody>${rows}</tbody></table><p class="mock-hint">${escapeHtml(
+    uiText("UI_OP_STATUS_LOADING_ORDERS", "A carregar ligações…")
+  )}</p>`;
+
+  let equipmentHtml = "";
+  let consumersHtml = "";
+  try {
+    const res = await fetch(`/api/work-orders/${r.id}/links`, {
+      headers: buildSessionHeaders(),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const eq = data.equipment;
+      if (eq) {
+        const eqLat = eq.lat != null ? Number(eq.lat) : NaN;
+        const eqLng = eq.lng != null ? Number(eq.lng) : NaN;
+        const mapBtn =
+          Number.isFinite(eqLat) && Number.isFinite(eqLng)
+            ? `<button type="button" class="mock-btn-ir oper-detail-eq-map" data-lat="${eqLat}" data-lng="${eqLng}">${escapeHtml(
+                uiText("UI_OP_GO_MAP", "Ir para")
+              )}</button>`
+            : "";
+        equipmentHtml = `
+          <h4 class="oper-detail-heading" style="margin-top:12px">${escapeHtml(
+            uiText("UI_OP_DETAIL_EQUIPMENT", "Equipamento GIS")
+          )}</h4>
+          <table class="oper-detail-table"><tbody>
+            <tr><th>Código</th><td>${escapeHtml(eq.code || "—")} ${mapBtn}</td></tr>
+            <tr><th>Tipo</th><td>${escapeHtml(eq.type_label_pt || eq.type_code || "—")}</td></tr>
+            <tr><th>ID</th><td>${escapeHtml(String(eq.id))}</td></tr>
+          </tbody></table>`;
+      } else {
+        equipmentHtml = `
+          <h4 class="oper-detail-heading" style="margin-top:12px">${escapeHtml(
+            uiText("UI_OP_DETAIL_EQUIPMENT", "Equipamento GIS")
+          )}</h4>
+          <p class="mock-hint">${escapeHtml(
+            uiText(
+              "UI_OP_DETAIL_EQUIPMENT_NONE",
+              "Sem equipamento GIS ligado a este código."
+            )
+          )}</p>`;
+      }
+      const consumers = Array.isArray(data.consumers) ? data.consumers : [];
+      if (consumers.length) {
+        const cRows = consumers
+          .map(
+            (c) =>
+              `<tr><td>${escapeHtml(c.account_number || "—")}</td><td>${escapeHtml(
+                [c.first_name, c.last_name].filter(Boolean).join(" ") || "—"
+              )}</td><td>${escapeHtml(c.location_desc || "—")}</td></tr>`
+          )
+          .join("");
+        consumersHtml = `
+          <h4 class="oper-detail-heading" style="margin-top:12px">${escapeHtml(
+            uiText("UI_OP_DETAIL_CONSUMERS", "Consumidores")
+          )}</h4>
+          <div class="oper-detail-scroll" style="max-height:140px;overflow:auto">
+            <table class="oper-detail-table"><thead><tr>
+              <th>Conta</th><th>Nome</th><th>Local</th>
+            </tr></thead><tbody>${cRows}</tbody></table>
+          </div>`;
+      } else if (eq) {
+        consumersHtml = `
+          <h4 class="oper-detail-heading" style="margin-top:12px">${escapeHtml(
+            uiText("UI_OP_DETAIL_CONSUMERS", "Consumidores")
+          )}</h4>
+          <p class="mock-hint">${escapeHtml(
+            uiText("UI_OP_DETAIL_CONSUMERS_NONE", "Sem consumidores neste equipamento.")
+          )}</p>`;
+      }
+    }
+  } catch (e) {
+    console.error("loadAndRenderOperDetailWorkOrder links", e);
+  }
+
+  body.innerHTML = `<h4 class="oper-detail-heading">${escapeHtml(
+    title
+  )}</h4><table class="oper-detail-table"><tbody>${rows}</tbody></table>${equipmentHtml}${consumersHtml}`;
+
+  body.querySelector(".oper-detail-eq-map")?.addEventListener("click", (ev) => {
+    const btn = ev.currentTarget;
+    const lat = parseFloat(btn.getAttribute("data-lat") || "");
+    const lng = parseFloat(btn.getAttribute("data-lng") || "");
+    if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+      focusMapWithVias(lat, lng, MAP_FOCUS_ZOOM_ORDER);
+    }
+  });
 }
 
 function renderOperDetailTeam(t) {
@@ -4097,6 +4194,14 @@ document.getElementById("btn-order-sheet-save")?.addEventListener("click", async
     setStatus(i18nCache.UI_OP_SHEET_SAVED || "Folha guardada.");
     await loadWorkOrdersFromApi();
     await openOrderSheetModal(selectedWorkOrderId);
+    const full = workOrderRowsById.get(String(selectedWorkOrderId));
+    if (full) renderOperDetailWorkOrder(full);
+    if (typeof loadMwmOperationalTeamRoutes === "function") {
+      void loadMwmOperationalTeamRoutes();
+    }
+    if (typeof loadMwmTeamRoutesSummary === "function") {
+      void loadMwmTeamRoutesSummary();
+    }
   } catch {
     setStatus("Falha ao guardar folha. Verifique a API (ver docs/mds/DEPLOY.md).");
   }
