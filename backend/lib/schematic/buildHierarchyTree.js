@@ -18,6 +18,8 @@ function buildEquipmentTree(rows, rootId) {
       location_desc: r.location_desc,
       lat: r.lat != null ? Number(r.lat) : null,
       lng: r.lng != null ? Number(r.lng) : null,
+      operational_state: r.operational_state || null,
+      downstream_rollup: r.downstream_rollup || null,
       children: [],
     });
   }

@@ -10,8 +10,8 @@
 
 ```mermaid
 flowchart LR
-    E0["ETAPA 0<br/>Higiene de Base, Git &<br/>Contexto de IA<br/>(CONCLUÍDA ✅)"] --> E1["ETAPA 1<br/>Núcleo Conectivo GIS<br/>& Estado Operacional<br/>(LIBERADA 🟢)"]
-    E1 --> E2["ETAPA 2<br/>ENTREGÁVEL PRINCIPAL:<br/>Framework Unifilar Didático<br/>(Bloqueada 🔒)"]
+    E0["ETAPA 0<br/>Higiene de Base, Git &<br/>Contexto de IA<br/>(CONCLUÍDA ✅)"] --> E1["ETAPA 1<br/>Núcleo Conectivo GIS<br/>& Estado Operacional<br/>(CONCLUÍDA ✅)"]
+    E1 --> E2["ETAPA 2<br/>ENTREGÁVEL PRINCIPAL:<br/>Framework Unifilar Didático<br/>(LIBERADA 🟢)"]
     E2 --> E3["ETAPA 3<br/>Motor de Manobras,<br/>Isolamento & Socorro NA<br/>(Bloqueada 🔒)"]
     E3 --> E4["ETAPA 4<br/>Fechamento do Ciclo OMS<br/>+ MWM + Auditoria<br/>(Bloqueada 🔒)"]
     E4 --> E5["ETAPA 5<br/>Adaptadores Contingência<br/>Smallworld / Oracle / SCADA<br/>(Bloqueada 🔒)"]
@@ -54,23 +54,19 @@ Antes de avançar qualquer linha de código de novas funcionalidades, o diagnós
 
 ---
 
-### 🟢 ETAPA 1 — Núcleo Conectivo Canônico GIS & Estados Operacionais de Rede (ETAPA ATUAL ATIVA)
+### ✅ ETAPA 1 — Núcleo Conectivo Canônico GIS & Estados Operacionais de Rede (CONCLUÍDA)
 
 - **Objetivo:** Enriquecer o cadastro e a API `gis.equipment` / `schematic` para fornecer todos os metadados que um diagrama unifilar humano precisa: códigos operacionais claros, tipos completos de equipamentos de manobra (Subestação, Alimentador, Disjuntor, Religador, Chave Seccionadora NF, Chave de Socorro NA, Fusível, Transformador), estados atuais vs estados normais (`status_0..3` vs `normal_status_0..3`), tags de bloqueio (`monitoring_status_id` / `props`) e contagem agregada de consumidores/ordens por equipamento.
-- **Agentes Líderes:** `pedro-postgis`, `ana-funcional`.
+- **Agentes Líderes:** `pedro-postgis`, `ana-funcional`, `tiago-tester`.
 - **Entregáveis da Etapa 1:**
-  - [ ] **E1.1:** Migração SQL idempotente (`29_gis_unifilar_operational_metadata.sql`) adicionando tipos de equipamento em `ref.equipment_type` (`breaker`, `recloser`, `switch_nc`, `tie_switch_no`, `fuse`, `transformer`, `substation`, `feeder`) e massa de demonstração realista com chaves NF, chave de socorro NA entre Alimentador Leste-01 e Alimentador Oeste-02, e um equipamento fora do estado normal.
-  - [ ] **E1.2:** Endpoint ou enriquecimento de `GET /api/schematic/views/:id` e `GET /api/schematic/hierarchy` retornando para cada nó/equipamento:
-    - Estado atual por fase (`status_0..3`) e estado normal (`normal_status_0..3`);
-    - Flag calculada `is_abnormal_state` (`status_0 <> normal_status_0` ou fases desequilibradas);
-    - Contagem direta e acumulada a jusante (*downstream rollup*) de consumidores (`consumers_count`, `critical_consumers_count`) e ordens OMS abertas (`open_orders_count`).
-  - [ ] **E1.3:** Testes unitários puros para o cálculo de *downstream rollup* (clientes e ordens afetadas a jusante na árvore) e detecção de estado anormal.
-- **🚫 Trava Gatekeeper (Por que você NÃO pode pular a Etapa 1 para ir direto ao visual da Etapa 2):**
-  > **Justificativa (`pedro-postgis` & `ana-funcional`):** Um diagrama unifilar sem dados reais de estado normal vs. estado atual (`status_0..3` vs `normal_status_0..3`), sem tipos de chaves (Religador, Seccionadora, Chave NA de Socorro) e sem o cálculo de clientes/ordens a jusante seria apenas uma "ilustração estática". O valor para o operador humano no COI vem exatamente de bater o olho e saber que uma chave está fora do normal e quantos clientes/ordens dependem dela.
+  - [x] **E1.1:** Migração SQL idempotente (`infra/sql/29_gis_unifilar_operational_metadata.sql`) aplicada no PostGIS (`:5433`), adicionando tipos em `ref.equipment_type` (`breaker`, `recloser`, `switch_nc`, `tie_switch_no`, `fuse`, `transformer`, `substation`, `feeder`), tabela `ref.monitoring_status` (`telemetered`, `no_comm`, `hold_tag`, `manual_local`) e massa de demonstração realista com Religador NF (`POC_DEMO_RL_Leste_201`), Chave NA de Socorro (`POC_DEMO_CH_NA_Socorro_01`) e Chave Seccionadora em abertura anormal com Tag de Bloqueio SCADA (`POC_DEMO_CH_Oeste_305`).
+  - [x] **E1.2:** Módulo `backend/lib/schematic/enrichOperationalState.js` integrado a `GET /api/schematic/views/:id`, `GET /api/schematic/hierarchy`, `GET /api/trace/path` e `GET /api/equipment/:id`, retornando `operational_state` (`state_kind`, `badge_code`, `is_abnormal_state`, `is_tie_switch`, `has_hold_tag`, `phases`) e `downstream_rollup` (`total_consumers_downstream`, `total_open_orders_downstream`, `is_deenergized_downstream`).
+  - [x] **E1.3:** Testes unitários puros em `backend/lib/schematic/enrichOperationalState.test.js` (**56 testes unitários totais aprovados, 0 falhas**).
+- **✅ Status Gatekeeper:** **ETAPA 1 APROVADA E ENCERRADA.** Etapa 2 (Entregável Principal: Framework Didático de Diagramas e Unifilares) desbloqueada.
 
 ---
 
-### 🔒 ETAPA 2 — ENTREGÁVEL PRINCIPAL: Framework Didático de Diagramas de Rede e Unifilares (UI + Motor Visual)
+### 🟢 ETAPA 2 — ENTREGÁVEL PRINCIPAL: Framework Didático de Diagramas de Rede e Unifilares (UI + Motor Visual) (ETAPA ATUAL ATIVA)
 
 - **Objetivo:** Transformar a aba **ESQ** no **Framework Didático de Diagramas de Rede e Unifilares** completo, com renderização visual clara para humanos, layout ortogonal de tronco + ramais/galhos, simbologia técnica padronizada, destaque de anomalias e vínculo bidirecional Mapa ↔ Diagrama.
 - **Agentes Líderes:** `carlos-web-diagramas`, `ana-funcional`, `tiago-tester`.
@@ -149,5 +145,6 @@ Antes de avançar qualquer linha de código de novas funcionalidades, o diagnós
 
 | Data | Etapa | Ação / Iteração | Parecer do Gatekeeper |
 | :--- | :--- | :--- | :--- |
-| 2026-11-12 | **Etapa 0** | Mapeamento completo do projeto, criação de `AGENTS.md`, `GEMINI.md`, `.cursorrules`, 6 agentes especialistas nomeados, skills `.agents/skills/` e especificações `FRAMEWORK_DIAGRAMAS_UNIFILARES.md` + `ROADMAP_ETAPAS_GATEKEEPER.md`. | **Etapa 0 concluída (100%).** SQLs `17`/`27`/`28` validados no PostGIS, 50 testes unitários verdes (`0 fail`), API `/api/trace/path` validada e commit Git consolidado. **Etapa 1 liberada.** |
+| 2026-11-12 | **Etapa 0** | Mapeamento completo do projeto, criação de `AGENTS.md`, `GEMINI.md`, `.cursorrules`, 6 agentes especialistas nomeados, skills `.agents/skills/` e especificações `FRAMEWORK_DIAGRAMAS_UNIFILARES.md` + `ROADMAP_ETAPAS_GATEKEEPER.md`. | **Etapa 0 concluída (100%).** SQLs `17`/`27`/`28` validados no PostGIS, 50 testes unitários verdes (`0 fail`), API `/api/trace/path` validada e commit Git consolidado (`2409103`). **Etapa 1 liberada.** |
+| 2026-11-12 | **Etapa 1** | Migração `29_gis_unifilar_operational_metadata.sql` (`ref.equipment_type` expandido, `ref.monitoring_status`, Religador NF, Chave NA Socorro, Chave Seccionadora em abertura anormal + Tag SCADA), módulo `enrichOperationalState.js` (`classifyEquipmentOperationalState` + `computeDownstreamRollup`) integrado às rotas `/api/schematic/*`, `/api/trace/path` e `/api/equipment/:id`, e suíte de testes `enrichOperationalState.test.js`. | **Etapa 1 concluída (100%).** **56 testes unitários verdes (`0 fail`)**, banco PostGIS atualizado sem restart. **Etapa 2 (Framework Visual Didático de Diagramas e Unifilares) liberada.** |
 

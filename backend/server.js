@@ -12,6 +12,10 @@ const {
   buildEquipmentTree,
   annotateTreePath,
 } = require('./lib/schematic/buildHierarchyTree');
+const {
+  classifyEquipmentOperationalState,
+  computeDownstreamRollup,
+} = require('./lib/schematic/enrichOperationalState');
 const { buildDependencyPath } = require('./lib/trace/buildDependencyPath');
 const { eventRowToMongoShape } = require('./lib/events/eventRowToMongoShape');
 
@@ -1326,7 +1330,7 @@ app.get('/api/mwm/teams/:id', async (req, res) => {
 });
 
 
-/** GET /api/equipment/:id — ficha canónica GIS (E2). */
+/** GET /api/equipment/:id — ficha canónica GIS (E2 + Etapa 1 estado operacional). */
 app.get('/api/equipment/:id', async (req, res) => {
   if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
   const id = parseInt(req.params.id, 10);
@@ -1337,6 +1341,8 @@ app.get('/api/equipment/:id', async (req, res) => {
     const { rows } = await pool.query(
       `SELECT e.id, e.type_id, e.network_type_id, e.network_level_id,
               e.status_0, e.status_1, e.status_2, e.status_3,
+              e.normal_status_0, e.normal_status_1, e.normal_status_2, e.normal_status_3,
+              e.monitoring_status_id, e.parent_equipment_id,
               e.location_desc, e.geom,
               CASE WHEN e.geom IS NOT NULL THEN ST_Y(e.geom) END AS lat,
               CASE WHEN e.geom IS NOT NULL THEN ST_X(e.geom) END AS lng,
@@ -1349,7 +1355,9 @@ app.get('/api/equipment/:id', async (req, res) => {
       [id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Equipment not found' });
-    res.json(rows[0]);
+    const eq = rows[0];
+    eq.operational_state = classifyEquipmentOperationalState(eq);
+    res.json(eq);
   } catch (error) {
     console.error('GET /api/equipment/:id', error);
     res.status(500).json({ error: 'Failed to load equipment' });
@@ -2125,9 +2133,48 @@ app.get('/api/schematic/views', async (req, res) => {
 });
 
 /**
+ * Auxiliar Etapa 1: carrega a árvore de equipamentos + contagens de consumidores e ordens abertas
+ * para enriquecer schematic/hierarchy/trace com `operational_state` e `downstream_rollup`.
+ */
+async function loadEquipmentRollupContext() {
+  const { rows: eqRows } = await pool.query(
+    `SELECT e.id, e.parent_equipment_id AS parent_id, e.location_desc, e.type_id,
+            e.status_0, e.status_1, e.status_2, e.status_3,
+            e.normal_status_0, e.normal_status_1, e.normal_status_2, e.normal_status_3,
+            e.monitoring_status_id,
+            et.code AS type_code, COALESCE(et.label_pt, et.label_en) AS type_label
+     FROM gis.equipment e
+     LEFT JOIN ref.equipment_type et ON et.id = e.type_id`
+  );
+  const { rows: consRows } = await pool.query(
+    `SELECT equipment_id, COUNT(*)::int AS cnt
+     FROM gis.consumer
+     WHERE equipment_id IS NOT NULL
+     GROUP BY equipment_id`
+  );
+  const { rows: ordRows } = await pool.query(
+    `SELECT e.id AS equipment_id, COUNT(wo.id)::int AS cnt
+     FROM gis.equipment e
+     JOIN operations.work_order wo
+       ON wo.equipment_code = e.location_desc
+      AND COALESCE(wo.status, '') NOT IN ('closed', 'cancelled', 'completed')
+      AND COALESCE(wo.category, '') <> 'event'
+     GROUP BY e.id`
+  );
+  const consMap = new Map(consRows.map((r) => [Number(r.equipment_id), Number(r.cnt)]));
+  const ordMap = new Map(ordRows.map((r) => [Number(r.equipment_id), Number(r.cnt)]));
+  const rollupById = computeDownstreamRollup(eqRows, consMap, ordMap);
+  const stateById = new Map();
+  for (const eq of eqRows) {
+    stateById.set(Number(eq.id), classifyEquipmentOperationalState(eq));
+  }
+  return { rollupById, stateById };
+}
+
+/**
  * Hierarquia GIS: caminho do equipamento à fonte + árvore com galhos.
  * GET /api/schematic/hierarchy?equipment_id=
- * Usa gis.equipment.parent_equipment_id (POC 14 + 27).
+ * Usa gis.equipment.parent_equipment_id (POC 14 + 27 + 29).
  */
 app.get('/api/schematic/hierarchy', async (req, res) => {
   if (!(await ensurePrivilege(req, res, 'module.esq'))) return;
@@ -2187,8 +2234,14 @@ app.get('/api/schematic/hierarchy', async (req, res) => {
        ORDER BY d.id`,
       [rootId]
     );
+    const { rollupById, stateById } = await loadEquipmentRollupContext();
+    const enrichedSubtree = subtree.map((r) => ({
+      ...r,
+      operational_state: stateById.get(Number(r.id)) || null,
+      downstream_rollup: rollupById.get(Number(r.id)) || null,
+    }));
     const pathIds = pathRows.map((r) => Number(r.id));
-    const tree = annotateTreePath(buildEquipmentTree(subtree, rootId), pathIds, equipmentId);
+    const tree = annotateTreePath(buildEquipmentTree(enrichedSubtree, rootId), pathIds, equipmentId);
     res.json({
       focus_id: equipmentId,
       root_id: rootId,
@@ -2202,6 +2255,8 @@ app.get('/api/schematic/hierarchy', async (req, res) => {
         lat: r.lat != null ? Number(r.lat) : null,
         lng: r.lng != null ? Number(r.lng) : null,
         depth_from_focus: Number(r.depth),
+        operational_state: stateById.get(Number(r.id)) || null,
+        downstream_rollup: rollupById.get(Number(r.id)) || null,
       })),
       tree,
     });
@@ -2252,7 +2307,13 @@ app.get('/api/trace/path', async (req, res) => {
        ORDER BY c.id`,
       [[fromId, toId]]
     );
-    const path = buildDependencyPath(fromId, toId, rows);
+    const { rollupById, stateById } = await loadEquipmentRollupContext();
+    const enrichedRows = rows.map((r) => ({
+      ...r,
+      operational_state: stateById.get(Number(r.id)) || null,
+      downstream_rollup: rollupById.get(Number(r.id)) || null,
+    }));
+    const path = buildDependencyPath(fromId, toId, enrichedRows);
     if (!path.reachable && path.reason === 'equipment_not_found') {
       return res.status(404).json(path);
     }
@@ -2282,6 +2343,9 @@ app.get('/api/schematic/views/:id', async (req, res) => {
     const { rows: nodes } = await pool.query(
       `SELECT n.id, n.view_id, n.seq_no, n.label, n.symbol_code, n.equipment_id, n.focus_lat, n.focus_lng, n.props,
               e.location_desc AS equipment_location_desc,
+              e.status_0, e.status_1, e.status_2, e.status_3,
+              e.normal_status_0, e.normal_status_1, e.normal_status_2, e.normal_status_3,
+              e.monitoring_status_id,
               COALESCE(et.label_pt, et.label_en) AS equipment_type_label,
               et.code AS equipment_type_code,
               CASE WHEN e.geom IS NOT NULL THEN ST_Y(e.geom) END AS equipment_lat,
@@ -2300,7 +2364,48 @@ app.get('/api/schematic/views/:id', async (req, res) => {
        ORDER BY id`,
       [id]
     );
-    res.json({ view: vrows[0], nodes, edges });
+    const { rollupById, stateById } = await loadEquipmentRollupContext();
+    let abnormalNodesCount = 0;
+    let holdTagsCount = 0;
+    let tieSwitchesCount = 0;
+    const enrichedNodes = nodes.map((n) => {
+      const eqId = n.equipment_id != null ? Number(n.equipment_id) : null;
+      const opState =
+        eqId != null && stateById.has(eqId)
+          ? stateById.get(eqId)
+          : classifyEquipmentOperationalState({
+              type_code: n.equipment_type_code || n.symbol_code,
+              status_0: n.status_0,
+              status_1: n.status_1,
+              status_2: n.status_2,
+              status_3: n.status_3,
+              normal_status_0: n.normal_status_0,
+              normal_status_1: n.normal_status_1,
+              normal_status_2: n.normal_status_2,
+              normal_status_3: n.normal_status_3,
+              monitoring_status_id: n.monitoring_status_id,
+              props: n.props,
+            });
+      if (opState && opState.is_abnormal_state) abnormalNodesCount += 1;
+      if (opState && opState.has_hold_tag) holdTagsCount += 1;
+      if (opState && opState.is_tie_switch) tieSwitchesCount += 1;
+      return {
+        ...n,
+        operational_state: opState,
+        downstream_rollup: eqId != null ? rollupById.get(eqId) || null : null,
+      };
+    });
+    res.json({
+      view: vrows[0],
+      summary: {
+        total_nodes: enrichedNodes.length,
+        abnormal_nodes_count: abnormalNodesCount,
+        hold_tags_count: holdTagsCount,
+        tie_switches_count: tieSwitchesCount,
+      },
+      nodes: enrichedNodes,
+      edges,
+    });
   } catch (error) {
     console.error('GET /api/schematic/views/:id', error);
     res.status(500).json({

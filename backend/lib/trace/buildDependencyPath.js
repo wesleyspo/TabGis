@@ -125,6 +125,8 @@ function hopFromEquipment(eq, extra) {
     type_label: eq.type_label != null ? eq.type_label : null,
     lat: eq.lat != null ? Number(eq.lat) : null,
     lng: eq.lng != null ? Number(eq.lng) : null,
+    operational_state: eq.operational_state != null ? eq.operational_state : null,
+    downstream_rollup: eq.downstream_rollup != null ? eq.downstream_rollup : null,
   };
 }
 
