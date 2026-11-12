@@ -3731,5 +3731,187 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   color: #e9d5ff;
 }
 
+/* ── Grafo Interativo da Rede Primária (SVG) + Trecho Montante/Jusante + Árvore do Circuito ── */
+.primary-graph-card {
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 26, 0.98));
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.primary-graph-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.primary-graph-card__title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.primary-graph-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgba(71, 85, 105, 0.45);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(circle at 20% 20%, rgba(30, 41, 59, 0.65), rgba(2, 6, 23, 0.92));
+}
+
+.primary-graph-svg {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+  user-select: none;
+}
+
+.primary-graph-node {
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.primary-graph-node:hover .primary-graph-node__box {
+  stroke: #38bdf8;
+  stroke-width: 2.5px;
+}
+
+.primary-graph-node--selected .primary-graph-node__ring {
+  stroke: #22c55e;
+  stroke-width: 2.5px;
+  stroke-dasharray: 4 3;
+}
+
+.circuit-segment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.circuit-seg-col {
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.circuit-seg-col--upstream {
+  border-left: 3px solid #38bdf8;
+}
+
+.circuit-seg-col--focus {
+  border-left: 3px solid #22c55e;
+  background: rgba(20, 83, 45, 0.16);
+}
+
+.circuit-seg-col--downstream {
+  border-left: 3px solid #f59e0b;
+}
+
+.circuit-seg-col--tie {
+  border-left: 3px solid #c084fc;
+}
+
+.circuit-seg-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+  color: #cbd5e1;
+}
+
+.circuit-seg-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  margin-bottom: 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  background: rgba(30, 41, 59, 0.65);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.circuit-seg-item:hover {
+  border-color: #38bdf8;
+  background: rgba(30, 58, 138, 0.32);
+}
+
+.circuit-seg-item--active {
+  border-color: #22c55e;
+  background: rgba(22, 101, 52, 0.32);
+}
+
+.circuit-tree-box {
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  padding: 9px 11px;
+  background: rgba(15, 23, 42, 0.6);
+  margin-bottom: 10px;
+}
+
+.circuit-tree-ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 14px;
+  border-left: 2px solid rgba(100, 116, 139, 0.45);
+}
+
+.circuit-tree-root {
+  padding-left: 0;
+  border-left: none;
+}
+
+.circuit-tree-li {
+  margin: 5px 0;
+}
+
+.circuit-tree-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(100, 116, 139, 0.32);
+  background: rgba(30, 41, 59, 0.55);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.circuit-tree-row:hover {
+  border-color: #38bdf8;
+}
+
+.circuit-tree-row--selected {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.45);
+  background: rgba(22, 101, 52, 0.28);
+}
+
+.circuit-tree-row--upstream {
+  border-left: 3px solid #38bdf8;
+}
+
+.circuit-tree-row--downstream {
+  border-left: 3px solid #f59e0b;
+}
+
+.circuit-tree-row--tie {
+  border-left: 3px solid #c084fc;
+  border-style: dashed;
+}
+
+
 
 

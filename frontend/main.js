@@ -265,6 +265,9 @@ const omsAggregateMarkersGroup = L.layerGroup().addTo(map);
 /** Marcadores de ordens (triângulo + «!»; verde = baixa prioridade, vermelho = alta) */
 const workOrderMarkersGroup = L.layerGroup().addTo(map);
 
+/** Grafo geográfico da rede primária ativa (arestas do circuito + nós/equipamentos e chaves NA) */
+const schematicCircuitMapGroup = L.layerGroup().addTo(map);
+
 /** Zoom: até 10 → rótulo município na agregação; até `OMS_ZOOM_AGGREGATE_MAX` → grelha espacial + calor. */
 const OMS_ZOOM_MUNICIPIO_MAX = 10;
 /** Alinhado ao painel de zoom das camadas (bairros-alvo WMS). */
@@ -1327,22 +1330,56 @@ function operDetailBodyEl() {
   return document.getElementById("oper-detail-body");
 }
 
+function setOperDetailHeadTitle(text) {
+  const head =
+    document.getElementById("oper-detail-head") ||
+    document.querySelector(".oper-detail-pane__head");
+  if (!head) return;
+  head.textContent =
+    text ||
+    uiText(
+      "UI_OP_DETAIL_TITLE",
+      "Circuito, Grafo da Rede Primária & Árvore (Montante / Jusante / NA)"
+    );
+}
+
 function setOperDetailMapQuery(html, latlng) {
   const body = operDetailBodyEl();
   if (!body) return;
   const title = uiText("UI_OP_DETAIL_MAP_QUERY", "Consulta ao mapa (GetFeatureInfo)");
+  setOperDetailHeadTitle(`${title} — Rede Primária & Feições`);
   const sub =
     latlng != null
       ? `<p class="oper-detail-meta">${escapeHtml(`${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`)}</p>`
       : "";
-  body.innerHTML = `<h4 class="oper-detail-heading">${escapeHtml(title)}</h4>${sub}<div class="oper-detail-scroll oper-detail-scroll--html">${html}</div>`;
+  const graphSection =
+    esqLastDetail && typeof buildCircuitAndGraphDetailSectionHtml === "function"
+      ? buildCircuitAndGraphDetailSectionHtml(esqLastDetail, null)
+      : "";
+  body.innerHTML = `<h4 class="oper-detail-heading">${escapeHtml(title)}</h4>${sub}<div class="oper-detail-scroll oper-detail-scroll--html" style="margin-bottom:10px;">${html}</div>${graphSection}`;
+  if (typeof bindOperDetailCircuitGraphEvents === "function") {
+    bindOperDetailCircuitGraphEvents(body);
+  }
 }
 
 function renderOperDetailPlaceholder() {
   const body = operDetailBodyEl();
   if (!body) return;
+  setOperDetailHeadTitle(
+    uiText(
+      "UI_OP_DETAIL_TITLE",
+      "Circuito, Grafo da Rede Primária & Árvore (Montante / Jusante / NA)"
+    )
+  );
+  if (esqLastDetail && typeof renderOperDetailCircuitAndGraph === "function") {
+    renderOperDetailCircuitAndGraph(esqLastDetail, null);
+    return;
+  }
   body.innerHTML = `<p class="mock-hint oper-detail-empty">${escapeHtml(
-    uiText("UI_OP_DETAIL_EMPTY", "Selecione uma ordem, uma equipe no painel ou uma feição no mapa.")
+    uiText(
+      "UI_OP_DETAIL_EMPTY",
+      "Selecione um equipamento no grafo, um circuito em Caminho de rede (ESQ), uma ordem OMS ou uma feição no mapa para inspecionar o grafo da rede primária, equipamentos a montante/jusante no trecho e toda a árvore do circuito com chaves NA de fronteira."
+    )
   )}</p>`;
 }
 
@@ -1463,9 +1500,39 @@ async function loadAndRenderOperDetailWorkOrder(r) {
     console.error("loadAndRenderOperDetailWorkOrder links", e);
   }
 
-  body.innerHTML = `<h4 class="oper-detail-heading">${escapeHtml(
+  setOperDetailHeadTitle(
+    `Ordem ${r.order_code || `#${r.id}`} — Circuito, Grafo da Rede Primária & Trecho (Montante / Jusante / NA)`
+  );
+
+  // Garante que o circuito primário esteja carregado para exibir o Grafo e a Árvore junto ao detalhe da Ordem
+  if (!esqLastDetail && typeof ensureDefaultCircuitDetailLoaded === "function") {
+    await ensureDefaultCircuitDetailLoaded();
+  }
+  let matchedNode = null;
+  if (esqLastDetail && Array.isArray(esqLastDetail.nodes)) {
+    const eqCodeNorm = String(r.equipment_code || "").trim().toLowerCase();
+    matchedNode =
+      esqLastDetail.nodes.find(
+        (n) =>
+          eqCodeNorm &&
+          String(n.equipment_location_desc || "").trim().toLowerCase() === eqCodeNorm
+      ) || null;
+    if (matchedNode) {
+      esqSelectedNodeId = Number(matchedNode.id);
+    }
+  }
+  const graphSectionHtml =
+    esqLastDetail && typeof buildCircuitAndGraphDetailSectionHtml === "function"
+      ? buildCircuitAndGraphDetailSectionHtml(esqLastDetail, matchedNode)
+      : "";
+
+  body.innerHTML = `${graphSectionHtml}<h4 class="oper-detail-heading" style="margin-top:10px;">${escapeHtml(
     title
-  )}</h4><table class="oper-detail-table"><tbody>${rows}</tbody></table>${equipmentHtml}${consumersHtml}`;
+  )} (${escapeHtml(String(r.order_code || `#${r.id}`))})</h4><table class="oper-detail-table"><tbody>${rows}</tbody></table>${equipmentHtml}${consumersHtml}`;
+
+  if (typeof bindOperDetailCircuitGraphEvents === "function") {
+    bindOperDetailCircuitGraphEvents(body);
+  }
 
   body.querySelector(".oper-detail-eq-map")?.addEventListener("click", (ev) => {
     const btn = ev.currentTarget;
@@ -3612,6 +3679,34 @@ function resolveDomainTelemetryUnits(domain, metaV) {
   };
 }
 
+async function ensureDefaultCircuitDetailLoaded() {
+  if (esqLastDetail && Array.isArray(esqLastDetail.nodes) && esqLastDetail.nodes.length) {
+    return esqLastDetail;
+  }
+  try {
+    if (!schematicViewList.length) {
+      const r = await fetch("/api/schematic/views", { headers: buildSessionHeaders() });
+      if (r.ok) schematicViewList = await r.json();
+    }
+    const preferred =
+      schematicViewList.find((v) => v.code === "demo_tree_se") || schematicViewList[0];
+    if (preferred) {
+      const dr = await fetch(`/api/schematic/views/${preferred.id}`, {
+        headers: buildSessionHeaders(),
+      });
+      if (dr.ok) {
+        esqLastDetail = await dr.json();
+        if (typeof renderSchematicCircuitOnMap === "function") {
+          renderSchematicCircuitOnMap(esqLastDetail, null);
+        }
+      }
+    }
+  } catch (e) {
+    console.error("ensureDefaultCircuitDetailLoaded", e);
+  }
+  return esqLastDetail;
+}
+
 async function populateAndSelectSchematicViewByDomain() {
   const sel = document.getElementById("esq-view-select");
   const root = document.getElementById("esq-schematic-root");
@@ -3624,7 +3719,7 @@ async function populateAndSelectSchematicViewByDomain() {
   if (!filtered.length) {
     sel.innerHTML = "";
     sel.disabled = true;
-    root.innerHTML = `<p class="mock-hint esq-schematic-empty">Sem vistas esquemáticas para o setor selecionado.</p>`;
+    root.innerHTML = `<p class="mock-hint esq-schematic-empty">Sem circuitos para o setor selecionado.</p>`;
     return;
   }
   sel.disabled = false;
@@ -3638,8 +3733,10 @@ async function populateAndSelectSchematicViewByDomain() {
     .join("");
   if (prev && filtered.some((v) => String(v.id) === prev)) {
     sel.value = prev;
+  } else {
+    const preferred = filtered.find((v) => v.code === "demo_tree_se") || filtered[0];
+    if (preferred) sel.value = String(preferred.id);
   }
-  // Para domínios com topologia em galhos, se o utilizador filtrou Água/Gás/Telecom no modo Trilha, usar Ramos/Galhos ou manter seleção
   await refreshSchematicPanel(parseInt(sel.value, 10));
 }
 
@@ -4178,7 +4275,15 @@ async function executeEquipmentSwitchAction(eqId, act, nextHoldAttr, nodeRef) {
       const refreshedNode = (esqLastDetail.nodes || []).find(
         (x) => Number(x.id) === Number(nodeRef.id)
       );
-      if (refreshedNode) renderEsqNodeInspector(refreshedNode);
+      if (refreshedNode) {
+        renderEsqNodeInspector(refreshedNode);
+        if (typeof renderOperDetailCircuitAndGraph === "function") {
+          renderOperDetailCircuitAndGraph(esqLastDetail, refreshedNode);
+        }
+      }
+      if (typeof renderSchematicCircuitOnMap === "function") {
+        renderSchematicCircuitOnMap(esqLastDetail, refreshedNode || null);
+      }
     }
   } catch (e) {
     console.error("executeEquipmentSwitchAction", e);
@@ -4370,16 +4475,612 @@ function renderSchematicDetail(detail) {
       const nid = parseInt(cardEl.getAttribute("data-node-id") || "", 10);
       const targetNode = nodes.find((x) => Number(x.id) === nid);
       if (targetNode) {
-        esqSelectedNodeId = nid;
-        renderEsqNodeInspector(targetNode);
-        root.querySelectorAll(".esq-node-card").forEach((c) => {
-          c.classList.toggle(
-            "esq-node-card--selected",
-            parseInt(c.getAttribute("data-node-id") || "", 10) === nid
-          );
-        });
+        selectCircuitNodeEverywhere(targetNode);
       }
     });
+  });
+  renderSchematicCircuitOnMap(detail, nodes.find((x) => Number(x.id) === Number(esqSelectedNodeId)) || null);
+  renderOperDetailCircuitAndGraph(detail, nodes.find((x) => Number(x.id) === Number(esqSelectedNodeId)) || null);
+}
+
+// =============================================================================
+// GRAFO INTERATIVO DA REDE PRIMÁRIA + TRECHO (MONTANTE / JUSANTE) + ÁRVORE COMPLETA
+// =============================================================================
+
+/**
+ * Seleciona um nó/equipamento do circuito de forma sincronizada em TODAS as telas:
+ * - ESQ (card selecionado + inspetor COI)
+ * - Painel de Detalhes (#oper-detail-pane: Grafo SVG + Trecho Montante/Jusante + Árvore do Circuito + Chaves NA)
+ * - Mapa Leaflet (destaque do nó/equipamento no grafo geográfico)
+ */
+function selectCircuitNodeEverywhere(targetNode, opts) {
+  if (!targetNode || !esqLastDetail) return;
+  esqSelectedNodeId = Number(targetNode.id);
+  renderEsqNodeInspector(targetNode);
+  const root = document.getElementById("esq-schematic-root");
+  if (root) {
+    root.querySelectorAll(".esq-node-card").forEach((c) => {
+      c.classList.toggle(
+        "esq-node-card--selected",
+        parseInt(c.getAttribute("data-node-id") || "", 10) === Number(targetNode.id)
+      );
+    });
+  }
+  renderOperDetailCircuitAndGraph(esqLastDetail, targetNode);
+  renderSchematicCircuitOnMap(esqLastDetail, targetNode);
+  if (opts && opts.focusMap) {
+    const fCoord = schematicNodeFocusCoords(targetNode);
+    if (fCoord) {
+      focusOperationalMapOnSchematicElement(fCoord.lat, fCoord.lng, {
+        fromGis: fCoord.source === "gis",
+      });
+    }
+  }
+}
+
+/**
+ * Calcula para um circuito (`detail`) e um nó em foco (`targetNodeId`):
+ * - Árvore completa (roots, parentMap, childrenMap)
+ * - Equipamentos a Montante (upstreamPath: da Fonte até o Pai imediato)
+ * - Equipamentos a Jusante (downstreamNodes: todos os filhos/descendentes no trecho)
+ * - Chaves NA de fronteira / socorro (tieNodes)
+ */
+function computeCircuitSegmentUpstreamDownstream(detail, targetNodeId) {
+  const nodes = (detail?.nodes || []).slice().sort((x, y) => Number(x.seq_no) - Number(y.seq_no));
+  const edges = detail?.edges || [];
+  const byId = new Map();
+  const childrenMap = new Map();
+  const parentMap = new Map();
+  const tieEdges = [];
+  const tieNodes = [];
+
+  nodes.forEach((n) => {
+    const id = Number(n.id);
+    byId.set(id, n);
+    childrenMap.set(id, []);
+  });
+
+  edges.forEach((e) => {
+    const f = Number(e.from_node_id);
+    const t = Number(e.to_node_id);
+    const isTieEdge = String(e.edge_kind || "") === "tie_open";
+    if (isTieEdge) {
+      tieEdges.push(e);
+      return;
+    }
+    if (byId.has(f) && byId.has(t)) {
+      childrenMap.get(f).push(t);
+      if (!parentMap.has(t)) parentMap.set(t, f);
+    }
+  });
+
+  nodes.forEach((n) => {
+    const op = deriveClientNodeOperationalState(n);
+    const props = (n && typeof n.props === "object" && n.props !== null) ? n.props : {};
+    if (op.is_tie_switch || String(props.branch || "").toLowerCase() === "tie_east_west") {
+      tieNodes.push(n);
+    }
+  });
+
+  const roots = nodes.filter((n) => !parentMap.has(Number(n.id)));
+  const focusId =
+    targetNodeId != null && byId.has(Number(targetNodeId))
+      ? Number(targetNodeId)
+      : roots[0]
+      ? Number(roots[0].id)
+      : nodes[0]
+      ? Number(nodes[0].id)
+      : null;
+
+  const upstreamIds = [];
+  const upstreamSet = new Set();
+  if (focusId != null) {
+    let cur = parentMap.get(focusId);
+    const guard = new Set();
+    while (cur != null && !guard.has(cur)) {
+      guard.add(cur);
+      upstreamIds.unshift(cur);
+      upstreamSet.add(cur);
+      cur = parentMap.get(cur);
+    }
+  }
+
+  const downstreamIds = [];
+  const downstreamSet = new Set();
+  if (focusId != null) {
+    const queue = [...(childrenMap.get(focusId) || [])];
+    const guard = new Set([focusId]);
+    while (queue.length) {
+      const cid = queue.shift();
+      if (guard.has(cid)) continue;
+      guard.add(cid);
+      downstreamIds.push(cid);
+      downstreamSet.add(cid);
+      (childrenMap.get(cid) || []).forEach((g) => queue.push(g));
+    }
+  }
+
+  return {
+    nodes,
+    edges,
+    byId,
+    roots,
+    parentMap,
+    childrenMap,
+    focusNode: focusId != null ? byId.get(focusId) : null,
+    upstreamNodes: upstreamIds.map((id) => byId.get(id)).filter(Boolean),
+    upstreamSet,
+    downstreamNodes: downstreamIds.map((id) => byId.get(id)).filter(Boolean),
+    downstreamSet,
+    tieNodes,
+    tieEdges,
+  };
+}
+
+/**
+ * Gera um Grafo SVG Direcionado Interativo de toda a Rede Primária do circuito.
+ * Destaca o nó selecionado, os equipamentos a Montante (azul), a Jusante (âmbar) e as Chaves NA de Fronteira (roxo tracejado).
+ */
+function renderPrimaryNetworkSvgGraph(detail, topo) {
+  const nodes = topo.nodes;
+  const edges = topo.edges;
+  if (!nodes.length) return "";
+
+  const upMap = computeClientUpstreamMap(nodes, edges);
+  const depthMap = new Map();
+  const bfs = [];
+  topo.roots.forEach((r) => {
+    depthMap.set(Number(r.id), 0);
+    bfs.push(Number(r.id));
+  });
+  while (bfs.length) {
+    const cur = bfs.shift();
+    const d = depthMap.get(cur) || 0;
+    (topo.childrenMap.get(cur) || []).forEach((ch) => {
+      if (!depthMap.has(ch)) {
+        depthMap.set(ch, d + 1);
+        bfs.push(ch);
+      }
+    });
+  }
+  nodes.forEach((n, idx) => {
+    if (!depthMap.has(Number(n.id))) depthMap.set(Number(n.id), idx);
+  });
+
+  const maxDepth = Math.max(1, ...Array.from(depthMap.values()));
+  const nodeW = 128;
+  const nodeH = 44;
+  const colStep = Math.max(152, Math.floor(700 / Math.max(2, maxDepth + 1)));
+  const svgW = Math.max(680, (maxDepth + 1) * colStep + 60);
+
+  // Agrupa nós por profundidade e atribui Y por ramal (east em cima, west embaixo, source/tie no meio)
+  const coords = new Map();
+  const laneBuckets = new Map();
+  nodes.forEach((n) => {
+    const id = Number(n.id);
+    const d = depthMap.get(id) || 0;
+    const props = (n && typeof n.props === "object" && n.props !== null) ? n.props : {};
+    const br = String(props.branch || "").toLowerCase();
+    const op = deriveClientNodeOperationalState(n);
+    let lane = 1;
+    if (br === "east") lane = 0;
+    else if (br === "west") lane = 2;
+    else if (op.is_tie_switch || br === "tie_east_west") lane = 1;
+    const key = `${d}:${lane}`;
+    const idxInLane = laneBuckets.get(key) || 0;
+    laneBuckets.set(key, idxInLane + 1);
+    const x = 30 + d * colStep;
+    const yBase = lane === 0 ? 34 : lane === 2 ? 174 : 104;
+    const y = yBase + idxInLane * 54;
+    coords.set(id, { x, y });
+  });
+
+  const maxY = Math.max(230, ...Array.from(coords.values()).map((c) => c.y + nodeH + 24));
+  const focusId = topo.focusNode ? Number(topo.focusNode.id) : null;
+
+  const edgeSvg = edges
+    .map((e) => {
+      const f = coords.get(Number(e.from_node_id));
+      const t = coords.get(Number(e.to_node_id));
+      if (!f || !t) return "";
+      const x1 = f.x + nodeW;
+      const y1 = f.y + nodeH / 2;
+      const x2 = t.x;
+      const y2 = t.y + nodeH / 2;
+      const isTie = String(e.edge_kind || "") === "tie_open";
+      const isUpstreamEdge =
+        focusId != null &&
+        (topo.upstreamSet.has(Number(e.from_node_id)) || Number(e.from_node_id) === focusId) &&
+        (topo.upstreamSet.has(Number(e.to_node_id)) || Number(e.to_node_id) === focusId);
+      const isDownstreamEdge =
+        focusId != null &&
+        (Number(e.from_node_id) === focusId || topo.downstreamSet.has(Number(e.from_node_id))) &&
+        topo.downstreamSet.has(Number(e.to_node_id));
+
+      let stroke = "#475569";
+      let width = 2;
+      if (isTie) {
+        stroke = "#c084fc";
+        width = 2;
+      } else if (isUpstreamEdge) {
+        stroke = "#38bdf8";
+        width = 3;
+      } else if (isDownstreamEdge) {
+        stroke = "#f59e0b";
+        width = 3;
+      }
+      const dash = isTie ? ' stroke-dasharray="6 4"' : "";
+      const mx = Math.round((x1 + x2) / 2);
+      const pathD = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+      const lbl = e.label ? String(e.label).slice(0, 18) : "";
+      return `<g>
+        <path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="${width}"${dash} marker-end="url(#pg-arrow-${
+          isTie ? "tie" : isUpstreamEdge ? "up" : isDownstreamEdge ? "down" : "def"
+        })" />
+        ${
+          lbl
+            ? `<text x="${mx}" y="${Math.round((y1 + y2) / 2) - 4}" text-anchor="middle" fill="#94a3b8" font-size="9">${escapeHtml(
+                lbl
+              )}</text>`
+            : ""
+        }
+      </g>`;
+    })
+    .join("");
+
+  const nodeSvg = nodes
+    .map((n) => {
+      const id = Number(n.id);
+      const c = coords.get(id);
+      if (!c) return "";
+      const op = deriveClientNodeOperationalState(n);
+      const up = upMap.get(id) || {};
+      const isSel = focusId === id;
+      const isUp = topo.upstreamSet.has(id);
+      const isDown = topo.downstreamSet.has(id);
+
+      let fill = "#0f172a";
+      let stroke = "#475569";
+      if (op.has_hold_tag) {
+        fill = "#2d1215";
+        stroke = "#ef4444";
+      } else if (op.is_abnormal_state) {
+        fill = "#3b1d12";
+        stroke = "#f97316";
+      } else if (op.is_tie_switch) {
+        fill = "#221536";
+        stroke = "#c084fc";
+      } else if (up.deenergized_by_upstream || op.is_fully_open) {
+        fill = "#292011";
+        stroke = "#f59e0b";
+      } else if (isSel) {
+        fill = "#0c2d23";
+        stroke = "#22c55e";
+      } else if (isUp) {
+        fill = "#0c2236";
+        stroke = "#38bdf8";
+      } else if (isDown) {
+        fill = "#2b1f0b";
+        stroke = "#f59e0b";
+      }
+
+      const roleTag = isSel
+        ? "🎯 FOCO"
+        : isUp
+        ? "▲ MONTANTE"
+        : isDown
+        ? "▼ JUSANTE"
+        : op.is_tie_switch
+        ? "NA FRONTEIRA"
+        : String(n.equipment_type_code || n.symbol_code || "ATIVO").toUpperCase().slice(0, 14);
+
+      const labelShort = String(n.label || n.equipment_location_desc || `#${id}`).slice(0, 19);
+      const eqCodeShort = String(n.equipment_location_desc || (op.is_tie_switch ? "Chave NA" : "NF")).slice(0, 19);
+
+      return `<g class="primary-graph-node${
+        isSel ? " primary-graph-node--selected" : ""
+      }" data-node-id="${id}" data-equipment-id="${n.equipment_id != null ? n.equipment_id : ""}">
+        ${
+          isSel
+            ? `<rect class="primary-graph-node__ring" x="${c.x - 4}" y="${c.y - 4}" width="${
+                nodeW + 8
+              }" height="${nodeH + 8}" rx="8" fill="none" />`
+            : ""
+        }
+        <rect class="primary-graph-node__box" x="${c.x}" y="${c.y}" width="${nodeW}" height="${nodeH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${
+        isSel ? "2.4" : "1.5"
+      }" />
+        <text x="${c.x + 7}" y="${c.y + 13}" fill="#93c5fd" font-size="8.5" font-weight="700">${escapeHtml(
+        roleTag
+      )}</text>
+        <text x="${c.x + 7}" y="${c.y + 26}" fill="#f8fafc" font-size="10.5" font-weight="700">${escapeHtml(
+        labelShort
+      )}</text>
+        <text x="${c.x + 7}" y="${c.y + 38}" fill="#94a3b8" font-size="8.5">${escapeHtml(
+        eqCodeShort
+      )}</text>
+      </g>`;
+    })
+    .join("");
+
+  return `<div class="primary-graph-card">
+    <div class="primary-graph-card__head">
+      <span class="primary-graph-card__title">🕸️ Grafo da Rede Primária — ${escapeHtml(
+        String(detail?.view?.name || "Circuito")
+      )}</span>
+      <span class="mock-hint" style="margin:0;">
+        <span style="color:#38bdf8;">■ Montante (Pais)</span> ·
+        <span style="color:#22c55e;">■ Selecionado</span> ·
+        <span style="color:#f59e0b;">■ Jusante (Filhos)</span> ·
+        <span style="color:#c084fc;">┅ Chave NA Fronteira</span>
+      </span>
+    </div>
+    <div class="primary-graph-svg-wrap">
+      <svg class="primary-graph-svg" viewBox="0 0 ${svgW} ${maxY}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafo interativo da rede primária">
+        <defs>
+          <marker id="pg-arrow-def" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker>
+          <marker id="pg-arrow-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/></marker>
+          <marker id="pg-arrow-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/></marker>
+          <marker id="pg-arrow-tie" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/></marker>
+        </defs>
+        ${edgeSvg}
+        ${nodeSvg}
+      </svg>
+    </div>
+  </div>`;
+}
+
+/**
+ * Renderiza a Árvore Completa do Circuito (Pais, Filhos e Chaves NA de Fronteira).
+ */
+function renderCircuitFullTreeHtml(topo) {
+  const focusId = topo.focusNode ? Number(topo.focusNode.id) : null;
+  const visited = new Set();
+
+  function buildNodeLi(nodeId) {
+    if (visited.has(nodeId)) return "";
+    visited.add(nodeId);
+    const n = topo.byId.get(nodeId);
+    if (!n) return "";
+    const op = deriveClientNodeOperationalState(n);
+    const isSel = focusId === nodeId;
+    const isUp = topo.upstreamSet.has(nodeId);
+    const isDown = topo.downstreamSet.has(nodeId);
+    const cls = [
+      "circuit-tree-row",
+      isSel ? "circuit-tree-row--selected" : "",
+      isUp ? "circuit-tree-row--upstream" : "",
+      isDown ? "circuit-tree-row--downstream" : "",
+      op.is_tie_switch ? "circuit-tree-row--tie" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const tag = isSel
+      ? "🎯 Em foco"
+      : isUp
+      ? "▲ Montante (Pai)"
+      : isDown
+      ? "▼ Jusante (Filho)"
+      : op.is_tie_switch
+      ? "🔄 Chave NA Fronteira"
+      : "Ramal";
+    const children = topo.childrenMap.get(nodeId) || [];
+    const tieLinks = topo.tieEdges
+      .filter((e) => Number(e.from_node_id) === nodeId || Number(e.to_node_id) === nodeId)
+      .map((e) => {
+        const otherId = Number(e.from_node_id) === nodeId ? Number(e.to_node_id) : Number(e.from_node_id);
+        const other = topo.byId.get(otherId);
+        return other
+          ? `<li class="circuit-tree-li"><div class="circuit-tree-row circuit-tree-row--tie" data-circuit-node-id="${otherId}">
+              <span><strong>🔄 Fronteira NA:</strong> ${escapeHtml(String(other.label))} <span class="mock-hint">(${escapeHtml(
+              String(e.label || "Socorro")
+            )})</span></span>
+              <span class="mock-hint">${escapeHtml(
+                deriveClientNodeOperationalState(other).is_fully_open ? "NA Aberta" : "Fechada em Socorro"
+              )}</span>
+            </div></li>`
+          : "";
+      })
+      .join("");
+
+    const childrenHtml =
+      children.length || tieLinks
+        ? `<ul class="circuit-tree-ul">${children.map((cid) => buildNodeLi(cid)).join("")}${tieLinks}</ul>`
+        : "";
+
+    return `<li class="circuit-tree-li">
+      <div class="${cls}" data-circuit-node-id="${nodeId}">
+        <span><strong>${escapeHtml(String(n.label))}</strong> <span class="mock-hint">(${escapeHtml(
+      String(n.equipment_location_desc || n.symbol_code || "")
+    )})</span></span>
+        <span>${renderPhasesPillsHtml(op)} <span class="mock-hint">${escapeHtml(tag)}</span></span>
+      </div>
+      ${childrenHtml}
+    </li>`;
+  }
+
+  const rootsHtml = topo.roots.map((r) => buildNodeLi(Number(r.id))).join("");
+  return `<div class="circuit-tree-box">
+    <div class="circuit-seg-title">🌳 Árvore Completa do Circuito (Pais, Filhos &amp; Chaves NA de Fronteira)</div>
+    <ul class="circuit-tree-ul circuit-tree-root">${rootsHtml || '<li class="mock-hint">Sem nós no circuito.</li>'}</ul>
+  </div>`;
+}
+
+/**
+ * Monta o HTML completo da seção Grafo + Trecho (Montante/Jusante) + Chaves NA + Árvore do Circuito
+ * para exibição no painel de detalhes (#oper-detail-pane).
+ */
+function buildCircuitAndGraphDetailSectionHtml(detail, selectedNode) {
+  if (!detail || !Array.isArray(detail.nodes) || !detail.nodes.length) return "";
+  const targetId = selectedNode ? Number(selectedNode.id) : esqSelectedNodeId;
+  const topo = computeCircuitSegmentUpstreamDownstream(detail, targetId);
+  const focus = topo.focusNode;
+
+  const renderSegItem = (n, extraClass = "") => {
+    const fCoord = schematicNodeFocusCoords(n);
+    const op = deriveClientNodeOperationalState(n);
+    const mapBtn = fCoord
+      ? `<button type="button" class="mock-btn-ir esq-map-btn" data-lat="${fCoord.lat}" data-lng="${fCoord.lng}" data-map-source="${fCoord.source}">Mapa</button>`
+      : "";
+    return `<div class="circuit-seg-item ${extraClass}" data-circuit-node-id="${n.id}">
+      <div>
+        <strong>${escapeHtml(String(n.label))}</strong>
+        <div class="mock-hint" style="margin:0;">${escapeHtml(
+          String(n.equipment_location_desc || n.equipment_type_label || "Ativo")
+        )} · ${op.is_tie_switch ? "NA" : "NF"}</div>
+      </div>
+      <div style="display:flex;gap:4px;align-items:center;">${mapBtn}</div>
+    </div>`;
+  };
+
+  const upstreamHtml = topo.upstreamNodes.length
+    ? topo.upstreamNodes.map((n) => renderSegItem(n)).join("")
+    : `<p class="mock-hint" style="margin:0;">Nó raiz / Fonte primária (sem equipamento a montante).</p>`;
+
+  const downstreamHtml = topo.downstreamNodes.length
+    ? topo.downstreamNodes.map((n) => renderSegItem(n)).join("")
+    : `<p class="mock-hint" style="margin:0;">Fim de trecho / Sem equipamentos a jusante.</p>`;
+
+  const tieHtml = topo.tieNodes.length
+    ? topo.tieNodes.map((n) => renderSegItem(n)).join("")
+    : `<p class="mock-hint" style="margin:0;">Sem chaves NA de fronteira neste circuito.</p>`;
+
+  const focusHtml = focus ? renderSegItem(focus, "circuit-seg-item--active") : "";
+
+  return `
+    ${renderPrimaryNetworkSvgGraph(detail, topo)}
+    <div class="circuit-segment-grid">
+      <div class="circuit-seg-col circuit-seg-col--upstream">
+        <div class="circuit-seg-title">🔼 A Montante no Trecho (Pais até a Fonte)</div>
+        ${upstreamHtml}
+      </div>
+      <div class="circuit-seg-col circuit-seg-col--focus">
+        <div class="circuit-seg-title">🎯 Equipamento Selecionado no Trecho</div>
+        ${focusHtml}
+      </div>
+      <div class="circuit-seg-col circuit-seg-col--downstream">
+        <div class="circuit-seg-title">🔽 A Jusante no Trecho (Filhos Alimentados)</div>
+        ${downstreamHtml}
+      </div>
+      <div class="circuit-seg-col circuit-seg-col--tie">
+        <div class="circuit-seg-title">🔄 Chaves NA de Fronteira / Socorro</div>
+        ${tieHtml}
+      </div>
+    </div>
+    ${renderCircuitFullTreeHtml(topo)}
+  `;
+}
+
+function bindOperDetailCircuitGraphEvents(container) {
+  if (!container || !esqLastDetail) return;
+  container.querySelectorAll("[data-circuit-node-id], .primary-graph-node").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      if (ev.target.closest(".esq-map-btn")) return;
+      const rawId =
+        el.getAttribute("data-circuit-node-id") || el.getAttribute("data-node-id") || "";
+      const nid = parseInt(rawId, 10);
+      const targetNode = (esqLastDetail.nodes || []).find((x) => Number(x.id) === nid);
+      if (targetNode) {
+        selectCircuitNodeEverywhere(targetNode);
+      }
+    });
+  });
+  container.querySelectorAll(".esq-map-btn").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const lat = parseFloat(btn.getAttribute("data-lat") || "");
+      const lng = parseFloat(btn.getAttribute("data-lng") || "");
+      if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+        const fromGis = btn.getAttribute("data-map-source") === "gis";
+        focusOperationalMapOnSchematicElement(lat, lng, { fromGis });
+      }
+    });
+  });
+}
+
+function renderOperDetailCircuitAndGraph(detail, selectedNode) {
+  const body = operDetailBodyEl();
+  if (!body || !detail) return;
+  const focusName = selectedNode
+    ? ` · Ativo: ${selectedNode.label || selectedNode.equipment_location_desc}`
+    : "";
+  setOperDetailHeadTitle(
+    `Circuito & Grafo da Rede Primária — ${detail.view?.name || "Circuito"}${focusName}`
+  );
+  body.innerHTML = buildCircuitAndGraphDetailSectionHtml(detail, selectedNode);
+  bindOperDetailCircuitGraphEvents(body);
+}
+
+/**
+ * Desenha o Grafo Geográfico do Circuito ativo sobre o Mapa Leaflet (camada interativa),
+ * interligando o Mapa com Caminho de rede (ESQ) e o Painel de Detalhes.
+ */
+function renderSchematicCircuitOnMap(detail, selectedNode) {
+  if (!schematicCircuitMapGroup) return;
+  schematicCircuitMapGroup.clearLayers();
+  if (!detail || !Array.isArray(detail.nodes)) return;
+  const nodes = detail.nodes;
+  const edges = detail.edges || [];
+  const byId = new Map();
+  nodes.forEach((n) => {
+    const c = schematicNodeFocusCoords(n);
+    if (c) byId.set(Number(n.id), { node: n, lat: c.lat, lng: c.lng });
+  });
+
+  edges.forEach((e) => {
+    const a = byId.get(Number(e.from_node_id));
+    const b = byId.get(Number(e.to_node_id));
+    if (!a || !b) return;
+    const isTie = String(e.edge_kind || "") === "tie_open";
+    const poly = L.polyline(
+      [
+        [a.lat, a.lng],
+        [b.lat, b.lng],
+      ],
+      {
+        color: isTie ? "#c084fc" : "#38bdf8",
+        weight: isTie ? 2.5 : 3.5,
+        opacity: 0.85,
+        dashArray: isTie ? "7 5" : null,
+      }
+    );
+    poly.bindTooltip(
+      `${escapeHtml(String(e.label || "Trecho Primário"))} (${
+        isTie ? "Fronteira NA" : "Em Carga"
+      })`
+    );
+    poly.addTo(schematicCircuitMapGroup);
+  });
+
+  const selId = selectedNode ? Number(selectedNode.id) : esqSelectedNodeId;
+  byId.forEach(({ node, lat, lng }) => {
+    const op = deriveClientNodeOperationalState(node);
+    const isSel = selId != null && Number(node.id) === Number(selId);
+    const color = op.has_hold_tag
+      ? "#ef4444"
+      : op.is_abnormal_state
+      ? "#f97316"
+      : op.is_tie_switch
+      ? "#c084fc"
+      : isSel
+      ? "#22c55e"
+      : "#38bdf8";
+    const mk = L.circleMarker([lat, lng], {
+      radius: isSel ? 9 : 6,
+      color: isSel ? "#ffffff" : color,
+      weight: isSel ? 2.5 : 1.5,
+      fillColor: color,
+      fillOpacity: 0.92,
+    });
+    mk.bindTooltip(
+      `<strong>${escapeHtml(String(node.label))}</strong> (${escapeHtml(
+        String(node.equipment_location_desc || node.symbol_code || "")
+      )})`
+    );
+    mk.on("click", () => {
+      selectCircuitNodeEverywhere(node);
+    });
+    mk.addTo(schematicCircuitMapGroup);
   });
 }
 
@@ -4592,11 +5293,20 @@ function renderSchematicTrace(data) {
       const eqId = parseInt(hopEl.getAttribute("data-equipment-id") || "", 10);
       const vn = viewNodesByEqId.get(eqId);
       if (vn) {
-        esqSelectedNodeId = Number(vn.id);
-        renderEsqNodeInspector(vn);
+        selectCircuitNodeEverywhere(vn);
       }
     });
   });
+
+  if (esqLastDetail) {
+    const firstVn =
+      (esqSelectedNodeId != null &&
+        (esqLastDetail.nodes || []).find((n) => Number(n.id) === Number(esqSelectedNodeId))) ||
+      (hops.length && viewNodesByEqId.get(Number(hops[0].equipment_id))) ||
+      null;
+    renderOperDetailCircuitAndGraph(esqLastDetail, firstVn);
+    renderSchematicCircuitOnMap(esqLastDetail, firstVn);
+  }
 }
 
 async function loadSchematicTrace(fromId, toId) {
@@ -4649,10 +5359,12 @@ async function loadSchematicTraceFromView(viewId) {
     const toId =
       esqToEquipmentId || Number(document.getElementById("esq-to-select")?.value);
     if (!Number.isFinite(fromId) || fromId < 1 || !Number.isFinite(toId) || toId < 1) {
+      renderOperDetailCircuitAndGraph(detail, null);
+      renderSchematicCircuitOnMap(detail, null);
       setEsqStatusMessage(
         uiText(
           "UI_OP_ESQ_FOCUS_EMPTY",
-          "Esta vista não tem equipamentos GIS ligados. Escolha a vista «Árvore SE Centro»."
+          "Este circuito não tem equipamentos GIS ligados para o Caminho de rede."
         ),
         true
       );
@@ -4661,12 +5373,14 @@ async function loadSchematicTraceFromView(viewId) {
         root.innerHTML = `<p class="mock-hint">${escapeHtml(
           uiText(
             "UI_OP_ESQ_FOCUS_EMPTY",
-            "Sem equipamentos ligados nesta vista para montar a trilha."
+            "Sem equipamentos ligados neste circuito para montar o Caminho de rede."
           )
         )}</p>`;
       }
       return;
     }
+    renderOperDetailCircuitAndGraph(detail, null);
+    renderSchematicCircuitOnMap(detail, null);
     await loadSchematicTrace(fromId, toId);
   } catch (e) {
     console.error(e);

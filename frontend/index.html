@@ -608,11 +608,11 @@
                     <option value="gas">🔥 Gás Canalizado (CityGate/ERP)</option>
                     <option value="telecom">🌐 Telecom / FTTH (OLT/CTO)</option>
                   </select>
-                  <label for="esq-view-select" class="esq-label" data-i18n="UI_OP_ESQ_SELECT_VIEW">Vista esquemática</label>
-                  <select id="esq-view-select" class="esq-select" disabled aria-label="Vista esquemática">
+                  <label for="esq-view-select" class="esq-label" data-i18n="UI_OP_ESQ_SELECT_VIEW">Circuito</label>
+                  <select id="esq-view-select" class="esq-select" disabled aria-label="Circuito">
                   </select>
                   <span class="esq-mode-group" role="group" aria-label="Modo de visualização">
-                    <button type="button" id="esq-mode-trace" class="esq-mode-btn is-active" aria-pressed="true" data-i18n="UI_OP_ESQ_MODE_TRACE">Trilha</button>
+                    <button type="button" id="esq-mode-trace" class="esq-mode-btn is-active" aria-pressed="true" data-i18n="UI_OP_ESQ_MODE_TRACE">Caminho de rede</button>
                     <button type="button" id="esq-mode-ladder" class="esq-mode-btn" aria-pressed="false" data-i18n="UI_OP_ESQ_MODE_LADDER">Unifilar</button>
                     <button type="button" id="esq-mode-branches" class="esq-mode-btn" aria-pressed="false" data-i18n="UI_OP_ESQ_MODE_BRANCHES">Ramos / Galhos</button>
                   </span>
@@ -725,8 +725,8 @@
           aria-label="Redimensionar altura do painel de operação"
         ></div>
 
-        <aside id="oper-detail-pane" class="oper-detail-pane" aria-label="Detalhe da selecção">
-          <div class="oper-detail-pane__head" data-i18n="UI_OP_DETAIL_TITLE">Detalhe da selecção</div>
+        <aside id="oper-detail-pane" class="oper-detail-pane" aria-label="Circuito, Grafo da Rede Primária e Detalhes">
+          <div id="oper-detail-head" class="oper-detail-pane__head" data-i18n="UI_OP_DETAIL_TITLE">Circuito, Grafo da Rede Primária &amp; Árvore (Montante / Jusante / NA)</div>
           <div id="oper-detail-body" class="oper-detail-pane__body"></div>
         </aside>
 

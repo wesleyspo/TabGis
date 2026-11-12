@@ -28,6 +28,16 @@
 | **Stack Docker** | Assumida operacional em `homeserver:8088` (`infra/docker-compose.yml`) |
 | **Trabalho local** | M5b (código + docs); L2 PATCH `/api/mwm/displacements/:id`; L4 PATCH `/api/teams/:id` (última posição); L1 decisão em `OPERATIONS_MWM.md` §6 |
 
+### Entregas recentes (sessão 2026-11-12 — Refinamento Interativo: Grafo da Rede Primária, Caminho de Rede & Interligação Total)
+
+- **Renomeação e Vínculo Direto (`31_caminho_de_rede_and_detail_i18n.sql`, `frontend/index.html`, `frontend/main.js`):**
+  - Substituído `"Árvore"` por **`"Caminho de rede"`** (`UI_OP_ESQ_MODE_TRACE`, `UI_OP_ESQ_MODE_TREE`, `UI_OP_ESQ_TREE_TITLE`) e `"Vista esquemática"` por **`"Circuito"`** (`UI_OP_ESQ_SELECT_VIEW`), vinculando diretamente o painel **Caminho de rede** ao seletor **Circuito**.
+  - Atualizados os textos do painel de detalhes (`#oper-detail-pane` / `UI_OP_DETAIL_TITLE` e `UI_OP_DETAIL_EMPTY`) substituindo o placeholder estático `"Ordem: identificador"` / `"Seleccione uma ordem..."`.
+- **Grafo Interativo da Rede Primária (SVG) + Trecho Montante/Jusante + Árvore Completa do Circuito (`frontend/main.js`, `frontend/styles.css`):**
+  - Criado `renderPrimaryNetworkSvgGraph` (grafo SVG direcionado interativo com nós clicáveis e arestas coloridas por papel: Montante em azul, Selecionado em verde, Jusante em âmbar e Chaves NA de Fronteira em roxo tracejado).
+  - Criado `computeCircuitSegmentUpstreamDownstream` + `buildCircuitAndGraphDetailSectionHtml`, exibindo no `#oper-detail-pane`: (1) **Grafo da Rede Primária**, (2) **Trecho do Circuito** separando **A Montante (Pais até a Fonte)**, **Equipamento Selecionado** e **A Jusante (Filhos Alimentados)**, (3) **Chaves NA de Fronteira / Socorro**, e (4) **Árvore Completa do Circuito (Pais, Filhos e Fronteira NA)**.
+  - Interligação total (`selectCircuitNodeEverywhere` + `renderSchematicCircuitOnMap`): clicar em um equipamento no **ESQ / Caminho de rede**, no **Grafo SVG**, na **Árvore**, em uma **Ordem OMS** ou no **Mapa Leaflet** sincroniza todas as telas simultaneamente.
+
 ### Entregas recentes (sessão 2026-11-12 — Etapas 0 a 6 concluídas — 100% do Roadmap)
 
 - **Governança IA & Agentes (`AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.agents/skills/`):** Contexto otimizado em 3 camadas, protocolo inviolável de ambiente compartilhado (proibido reiniciar servidor/banco sem validar uso e pedir permissão), 6 agentes especialistas nomeados (`ana-funcional`, `carlos-web-diagramas`, `pedro-postgis`, `ines-infra`, `tiago-tester`, `helena-scada-gis`) e trava Stage-Gatekeeper (`ROADMAP_ETAPAS_GATEKEEPER.md`).
