@@ -4,7 +4,18 @@
 > Este ficheiro é a fonte de verdade do estado operacional do TabGis.
 > Actualize-o sempre que um componente mudar de estado.
 
-**Última actualização de retoma:** 2026-09-05 — ESQ modo Árvore (caminho à fonte + galhos) via `parent_equipment_id`.
+**Última actualização de retoma:** 2026-11-12 — **Estruturação de Contexto para IA, Agentes Especialistas Nomeados, Especificação do Framework Didático de Diagramas e Unifilares (Multi-Utilities & Contingência Smallworld/Oracle/SCADA) e Plano Diretor Stage-Gatekeeper (Etapas 0 a 6)**.
+
+---
+
+## Governança IA, Ambiente Compartilhado e Gatekeeper (Novo — 2026-11-12)
+
+| Artefacto | Caminho | Papel |
+|-----------|---------|-------|
+| **Contexto IA Always-On** | [`AGENTS.md`](../../AGENTS.md) / [`GEMINI.md`](../../GEMINI.md) / [`.cursorrules`](../../.cursorrules) | Regras globais, protocolo de ambiente compartilhado (proibido reiniciar servidor/banco sem validar uso e pedir permissão), time de 6 agentes especialistas (`ana-funcional`, `carlos-web-diagramas`, `pedro-postgis`, `ines-infra`, `tiago-tester`, `helena-scada-gis`) e bloqueio anti-pulo de etapas. |
+| **Framework de Diagramas e Unifilares** | [`docs/mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md`](./FRAMEWORK_DIAGRAMAS_UNIFILARES.md) | Especificação funcional e técnica do **principal entregável**: diagramas de rede e unifilares didáticos para humanos, estados `status_0..3` vs `normal_status_0..3`, chaves NA de socorro, integração Smallworld GE / Oracle / SCADA e matriz multi-utilities (Energia, Água, Gás, Telecom). |
+| **Roadmap em Etapas (Gatekeeper)** | [`docs/mds/ROADMAP_ETAPAS_GATEKEEPER.md`](./ROADMAP_ETAPAS_GATEKEEPER.md) | Plano estruturado da **Etapa 0 à Etapa 6** com travas obrigatórias que impedem saltar etapas sem concluir e testar as dependências anteriores. |
+| **Guia de Agentes e IA** | [`docs/mds/AI_CONTEXT_AND_AGENTS.md`](./AI_CONTEXT_AND_AGENTS.md) | Arquitetura de contexto em 3 camadas, skills em `.agents/skills/` e protocolo de coexistência multi-IA no `homeserver`. |
 
 ---
 
@@ -16,6 +27,11 @@
 | **Versão Git** | `v0.1.0-24-g51f0376` — branch `main` (push origin/main) |
 | **Stack Docker** | Assumida operacional em `homeserver:8088` (`infra/docker-compose.yml`) |
 | **Trabalho local** | M5b (código + docs); L2 PATCH `/api/mwm/displacements/:id`; L4 PATCH `/api/teams/:id` (última posição); L1 decisão em `OPERATIONS_MWM.md` §6 |
+
+### Entregas recentes (sessão 2026-09-05)
+
+- **Trace (Trilha):** módulo independente `backend/lib/trace` + `GET /api/trace/path?from=&to=` (keys, hops com pai/filho, precedência, dependencies); UI ESQ modo Trilha; doc `MODULE_TRACE.md`; i18n `28_trace_module_i18n.sql`.
+- **ESQ:** modo Unifilar mantido; modo Árvore substituído na UI pela Trilha (API `/hierarchy` permanece).
 
 ### Entregas recentes (sessão 2026-09-04)
 
@@ -57,7 +73,7 @@ Trabalho de **limpeza e normalização** a executar antes ou em paralelo às fea
 | **MongoDB** | Container legado; trilha canónica em Postgres `events` | Manter Mongo opcional; documentar desactivação em deploy mínimo |
 | **Routing** | Snap heurístico em vias; pgRouting **decidido** (runbook em OPERATIONS_MWM §6) | Implementar `operations.route_via_pgRouting` + re-seed |
 | **Segurança** | `SECURITY_ENFORCE` + header; credenciais dev em compose | Marco M6 quando Fase 2 estabilizar |
-| **Testes** | 43 unit; E2E smoke; sem cobertura MWM POST/PATCH | E2E overlay rotas + sanidade SQL; regressão marcadores OMS; PATCH L2/L4 |
+| **Testes** | **50 unitários verdes** (`node:test`, incluindo `trace` e `schematic`); E2E smoke; sem cobertura MWM POST/PATCH | E2E overlay rotas + sanidade SQL; regressão marcadores OMS; PATCH L2/L4 |
 
 ---
 
@@ -110,7 +126,7 @@ git push origin v0.1.0           # ou: git push origin --tags
 | `infra-geoserver-1` | `oscarfonts/geoserver:latest` | **8080** | WMS / WFS / SLD |
 | `infra-tileserver-1` | `maptiler/tileserver-gl:latest` | **8081** | MBTiles raster (satélite local) |
 | `infra-web-1` | `nginx:alpine` | **8088** | Frontend + proxy `/geoserver`, `/tiles`, `/api` |
-| `infra-api-1` | build `backend/` (Node) | **3000** | API REST (via `:8088/api/`): `GET /api/translations/:lang`; `GET/POST/PATCH /api/users`, `PATCH /api/users/:id/group`; `GET /api/security/groups`, `GET /api/security/privileges`, `GET /api/security/users/:id/effective-access`, `PUT /api/security/groups/:id/privileges`; `GET/PATCH /api/work-orders`; `GET/POST/PATCH` folha e tarefas em `/api/work-orders/:id`…; `GET /api/geocode`, `GET /api/geocode-local`; **`GET`/`PUT /api/ref/types`**; `GET /api/teams`; `GET /api/mwm/demo-routes`, **`GET /api/mwm/team-routes`**, **`GET /api/mwm/displacements`**; `GET /api/oms/work-orders/aggregate`; `GET /api/oms/work-orders`; `GET /api/audit/operations-archive`; **`GET /api/schematic/views`**, **`GET /api/schematic/views/:id`**, **`GET /api/schematic/hierarchy`**, **`PATCH /api/schematic/views/:viewId/nodes/:nodeId`**; **`GET /api/events`**, **`GET /api/events/export`** (cursor `after_id`, opcional `shape=mongo` — ver `docs/mds/EVENTS_ARCHITECTURE.md`); **`GET /api/topology/meta`**, **`GET`/`POST /api/topology/spans`**, **`GET`/`PATCH`/`DELETE /api/topology/spans/:id`**, **`POST /api/topology/maintenance/prune`** (topologia PostGIS nativa com edição transacional e manutenção — ver `docs/mds/TOPOLOGY_NATIVE_POSTGIS.md`). Com **`SECURITY_ENFORCE=1`**: header obrigatório **`X-TabGis-User-Id`** e privilégios por rota (`module.oms`, `module.mwm`, `module.aud`, **`module.esq`**, etc.; catálogo em `security.privilege` via `18_security_groups_privileges.sql`). |
+| `infra-api-1` | build `backend/` (Node) | **3000** | API REST (via `:8088/api/`): `GET /api/translations/:lang`; `GET/POST/PATCH /api/users`, `PATCH /api/users/:id/group`; `GET /api/security/groups`, `GET /api/security/privileges`, `GET /api/security/users/:id/effective-access`, `PUT /api/security/groups/:id/privileges`; `GET/PATCH /api/work-orders`; `GET/POST/PATCH` folha e tarefas em `/api/work-orders/:id`…; `GET /api/geocode`, `GET /api/geocode-local`; **`GET`/`PUT /api/ref/types`**; `GET /api/teams`; `GET /api/mwm/demo-routes`, **`GET /api/mwm/team-routes`**, **`GET /api/mwm/displacements`**; `GET /api/oms/work-orders/aggregate`; `GET /api/oms/work-orders`; `GET /api/audit/operations-archive`; **`GET /api/schematic/views`**, **`GET /api/schematic/views/:id`**, **`GET /api/schematic/hierarchy`**, **`PATCH /api/schematic/views/:viewId/nodes/:nodeId`**; **`GET /api/trace/path?from=&to=`** (módulo Trilha — `docs/mds/MODULE_TRACE.md`); **`GET /api/events`**, **`GET /api/events/export`** (cursor `after_id`, opcional `shape=mongo` — ver `docs/mds/EVENTS_ARCHITECTURE.md`); **`GET /api/topology/meta`**, **`GET`/`POST /api/topology/spans`**, **`GET`/`PATCH`/`DELETE /api/topology/spans/:id`**, **`POST /api/topology/maintenance/prune`** (topologia PostGIS nativa com edição transacional e manutenção — ver `docs/mds/TOPOLOGY_NATIVE_POSTGIS.md`). Com **`SECURITY_ENFORCE=1`**: header obrigatório **`X-TabGis-User-Id`** e privilégios por rota (`module.oms`, `module.mwm`, `module.aud`, **`module.esq`**, etc.; catálogo em `security.privilege` via `18_security_groups_privileges.sql`). |
 | `infra-mongodb-1` | `mongo:latest` | **27017** | Opcional / legado — trilha de eventos canónica em Postgres (`events`); ver `docs/mds/EVENTS_ARCHITECTURE.md` |
 
 ### Portas de acesso (de outro notebook na mesma rede ou via SSH tunnel)
@@ -197,7 +213,8 @@ Script de geração: `infra/scripts/setup_municipios_alvo_sp.sh`
 | `infra/sql/24_mwm_team_routes_48h_demo.sql` | Seed idempotente `operations.team_route` (source `demo_seed_48h`, janela 48h, **encaixe em vias**) + deslocamentos equipa–ordem | `docs/mds/OPERATIONS_MWM.md` |
 | `infra/sql/25_landbase_route_snap_vias.sql` | Funções `landbase.route_line_snapped_to_vias`, `snap_point_to_nearest_via`, `route_patrol_nearest_via` | `docs/mds/OPERATIONS_MWM.md` |
 | `infra/sql/26_gis_link_orders_equipment.sql` | Liga `equipment_code` das ordens a `gis.equipment` + consumidores demo (E3) | — |
-| `infra/sql/27_schematic_hierarchy_tree.sql` | Hierarquia GIS (trafos) + vista `demo_tree_se` com ramos | aba ESQ modo Árvore |
+| `infra/sql/27_schematic_hierarchy_tree.sql` | Hierarquia GIS (trafos) + vista `demo_tree_se` com ramos | aba ESQ / Trace |
+| `infra/sql/28_trace_module_i18n.sql` | Traduções UI do modo Trilha | ESQ Trace |
 | `infra/scripts/apply_poc_test_mass.sh` | Executa o SQL 14 contra o contentor `db` (`psql`) | — |
 | `infra/scripts/repair_geosampa_mbtiles.py` | Reparação incremental do MBTiles GeoSampa (só tiles em falta na tabela `tiles`) | `docs/mds/GeoSampa_offline_tecnico.md` |
 | `infra/scripts/repair_geosampa_offline_mbtiles.sh` | Wrapper venv para a reparação; típico em background: `nohup … >> /tmp/geosampa_repair.log &` | `docs/mds/GeoSampa_offline_operacao.md` |
@@ -264,7 +281,7 @@ docker compose -f infra/docker-compose.yml restart tileserver web
 | `frontend/help.html` | Ajuda ao operador (resumo funcional; liga a `styles.css`) | — |
 | `frontend/styles.css` | Tokens, topbar, painel operação, modais, clima (TMP), tabelas `ref` em modal |
 | `frontend/main.js` | Leaflet, i18n, Operação, modais de configuração (inclui gestão de colaborador activo/inactivo, grupo e privilégios), **Open-Meteo** na guia TMP, `GET`/`PUT` `/api/ref/types`, vista inicial e zoom |
-| `backend/server.js` | API Express — traduções, geocodificação, utilizadores, segurança RBAC, ordens/tarefas, **`/api/ref/types`**, equipas, auditoria, rotas demo MWM, **`/api/schematic/*`**, **`/api/topology/*`**, barramento **`events`** (`emitWithRequest`, `GET /api/events`, `GET /api/events/export`) |
+| `backend/server.js` | API Express — traduções, geocodificação, utilizadores, segurança RBAC, ordens/tarefas, **`/api/ref/types`**, equipas, auditoria, rotas demo MWM, **`/api/schematic/*`**, **`/api/trace/path`**, **`/api/topology/*`**, barramento **`events`** (`emitWithRequest`, `GET /api/events`, `GET /api/events/export`) |
 | `backend/lib/*.test.js` | Testes unitários (`node:test`) — lógica pura OMS/geocode | `cd backend && npm test` |
 | `e2e/` | **Playwright** — testes de fumo (`specs/smoke.spec.ts`): mapa, traduções, menu Configurações | `cd e2e && npm install && npx playwright install chromium && PLAYWRIGHT_BASE_URL=http://127.0.0.1:8088 npm test` |
 | `scripts/` | Autonomia (`autonomy/`), stress HTTP (`stress/`) — ver `scripts/README.md` | `docs/mds/AUTONOMY_RUNBOOK.md` |
@@ -286,7 +303,7 @@ docker compose -f infra/docker-compose.yml restart tileserver web
 ### Painel Operação (split 50/50)
 
 - **Classe** `.app.has-left-panel` no contentor raiz; `aside#left-panel` + `#map` dentro de `.split-main-row`.
-- **Ordem das guias (tab bar):** 1) **OMS**, 2) **MWM**, 3) **DMS**, 4) **IND**, 5) **SMT**, 6) **ESQ** (esquemático / unifilar: `GET /api/schematic/views`, `GET /api/schematic/views/:id`, edição `PATCH .../nodes/:nodeId`; botão **Ir para o mapa** por nó usa foco do nó ou geometria de `gis.equipment` quando aplicável), 7) **TMP** (clima: cartões Open-Meteo + opcional **radar RainViewer** e **círculo de referência** no mapa Leaflet, controlos na própria guia), 8) **AUD**. A guia **Utilizadores** foi **retirada da barra**: a gestão de `security.users` passou para **Configurações → Gerenciar utilizadores** (modal). OMS consome `/api/work-orders` (e folha); utilizadores consomem `/api/users` a partir desse modal.
+- **Ordem das guias (tab bar):** 1) **OMS**, 2) **MWM**, 3) **DMS**, 4) **IND**, 5) **SMT**, 6) **ESQ** (esquemático: modo **Trilha** via `GET /api/trace/path?from=&to=` — chaves, pai/filho, precedência — e modo **Unifilar** via `GET /api/schematic/views*`; hierarquia complementar `GET /api/schematic/hierarchy`; edição `PATCH .../nodes/:nodeId`; botão **Ir para o mapa** por hop/nó; doc `docs/mds/MODULE_TRACE.md`), 7) **TMP** (clima: cartões Open-Meteo + opcional **radar RainViewer** e **círculo de referência** no mapa Leaflet, controlos na própria guia), 8) **AUD**. A guia **Utilizadores** foi **retirada da barra**: a gestão de `security.users` passou para **Configurações → Gerenciar utilizadores** (modal). OMS consome `/api/work-orders` (e folha); utilizadores consomem `/api/users` a partir desse modal.
 - **Cabeçalho do painel:** sem linha separada «Operação»; primeira linha = grelha de guias + botão fechar (`.operacao-top`).
 - **Conteúdo:** tabelas e detalhe de ordens (OMS), equipas/rotas demo (MWM), política de auditoria (AUD); textos com `data-i18n` (prefixo `UI_OP_*`). **Mapa OMS (zoom detalhe):** ocorrências em **triângulo com «!»** — cor **verde → vermelho** conforme prioridade (`workOrderSeverityLevel` / `priority_score`).
 - **Tipos de domínio (`ref.*`):** não há guia no painel; edição de `label_en` / `label_pt` (códigos fixos) em **Configurações → Tipos de domínio (ref)** com **`GET`/`PUT /api/ref/types`** (ambiente dev sem autenticação por rota).
@@ -414,7 +431,8 @@ Para continuar o desenvolvimento neste repositório a partir de outro notebook:
 | E1 | Padrão único de painel detalhe (OMS folha como modelo) | ✅ detalhe ordem+equipa+GIS |
 | E2 | `GET /api/equipment/:id`, `GET /api/consumers/:id` (ou agregador GIS) | ✅ |
 | E3 | Ligação ordem ↔ equipamento ↔ consumidor na UI e no mapa | ✅ `/links` + seed 26 |
-| E4 | Enriquecer ESQ com ficha de nó + hierarquia árvore (caminho à fonte) | ✅ modo Árvore + `/hierarchy` |
+| E4 | Enriquecer ESQ com ficha de nó + hierarquia árvore (caminho à fonte) | ✅ `/hierarchy` |
+| E5 | Módulo Trace (Trilha): API origem→destino + UI dependência/precedência | ✅ `/api/trace/path` + modo Trilha |
 
 ### Dinamismo
 
@@ -465,6 +483,10 @@ Detalhe dos marcos: `docs/mds/MILESTONES.md`.
 | `docs/mds/TOPOLOGY_NATIVE_POSTGIS.md` | Topologia nativa `postgis_topology`, segmentos lineares `gis.network_span`, API `/api/topology/*`; glossário i18n em `02_populate_translations.sql` |
 | `docs/mds/MILESTONES.md` | Marcos de desenvolvimento (M1–M6) com entregas, testes e docs associados |
 | `docs/mds/OPERATIONS_MWM.md` | Contrato MWM: equipas, rotas 48h (`team_route`), deslocamentos, API e seed SQL 24 |
+| `docs/mds/MODULE_TRACE.md` | Módulo Trace (Trilha): contrato de caminho origem→destino com chaves, pai/filho e precedência |
+| `docs/mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md` | Especificação Funcional e Técnica do Framework Didático de Diagramas de Rede e Unifilares (Multi-Utilities + Contingência Smallworld/Oracle/SCADA) |
+| `docs/mds/ROADMAP_ETAPAS_GATEKEEPER.md` | Plano Diretor em Etapas (Etapa 0 a 6) com travas de Gatekeeper (anti-pulo de etapas) |
+| `docs/mds/AI_CONTEXT_AND_AGENTS.md` | Arquitetura de Contexto para IA, catálogo dos 6 agentes especialistas e protocolo de ambiente compartilhado |
 | `.github/workflows/ci.yml` | CI: testes unitários do backend (`npm test`) |
 | `.github/workflows/pages.yml` | GitHub Pages: `docs/mds/*.md` → `docs/html/*.html` + PDFs + artefacto `_site/` (hub + páginas + `help/`) |
 | `docs/mds/RUNBOOK_BASEMAP_SP_ESTADO.md` | Pipeline landbase SP estado |

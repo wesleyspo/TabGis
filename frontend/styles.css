@@ -3162,3 +3162,161 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   margin: 0 0 8px;
 }
 
+/* —— Trilha (Trace): spine de dependência / precedência —— */
+.esq-trace-hint {
+  margin: 0 0 8px;
+}
+
+.esq-trace-keys-block {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  background: var(--bg-section);
+}
+
+.esq-trace-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-family: ui-monospace, "Cascadia Code", "Segoe UI Mono", monospace;
+  font-size: 12px;
+}
+
+.esq-trace-key {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.esq-trace-key-sep {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.esq-trace-spine {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  max-width: 420px;
+}
+
+.esq-trace-hop {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 8px;
+  align-items: stretch;
+  padding: 8px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel, var(--bg-section));
+}
+
+.esq-trace-hop--origin {
+  border-color: #0ea5e9;
+  box-shadow: inset 3px 0 0 #0ea5e9;
+}
+
+.esq-trace-hop--destination {
+  border-color: #22c55e;
+  box-shadow: inset 3px 0 0 #22c55e;
+}
+
+.esq-trace-hop--lca {
+  border-color: #f59e0b;
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+.esq-trace-prec {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+  align-self: center;
+}
+
+.esq-trace-hop-body {
+  min-width: 0;
+}
+
+.esq-trace-hop-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: baseline;
+  margin-bottom: 2px;
+}
+
+.esq-trace-role {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.esq-trace-type {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.esq-trace-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.esq-trace-keys-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 11px;
+  font-family: ui-monospace, "Cascadia Code", "Segoe UI Mono", monospace;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.esq-trace-keys-row strong {
+  color: var(--text-primary);
+}
+
+.esq-trace-actions .mock-btn-ir {
+  font-size: 11px;
+  padding: 2px 8px;
+}
+
+.esq-trace-dep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 0 2px 18px;
+  min-height: 28px;
+}
+
+.esq-trace-dep-line {
+  width: 2px;
+  flex: 1;
+  min-height: 12px;
+  background: linear-gradient(180deg, #64748b, #94a3b8);
+}
+
+.esq-trace-dep-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+

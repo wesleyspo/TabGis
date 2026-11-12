@@ -19,6 +19,9 @@
 | Documento | Conteúdo |
 |-----------|----------|
 | [CONTEXT_STATE.md](./mds/CONTEXT_STATE.md) | Estado da stack, portas, SQL, frontend, API — **fonte operacional** |
+| [ROADMAP_ETAPAS_GATEKEEPER.md](./mds/ROADMAP_ETAPAS_GATEKEEPER.md) | **Plano Diretor em Etapas (Etapa 0 a 6)** com travas Gatekeeper (impede pulo de etapas) |
+| [FRAMEWORK_DIAGRAMAS_UNIFILARES.md](./mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md) | **Entregável Principal:** Especificação funcional e técnica do Framework Didático de Diagramas de Rede e Unifilares (Multi-Utilities + Contingência Smallworld/Oracle/SCADA) |
+| [AI_CONTEXT_AND_AGENTS.md](./mds/AI_CONTEXT_AND_AGENTS.md) | Arquitetura de contexto otimizado para IA, os 6 agentes especialistas nomeados e protocolo de ambiente compartilhado |
 | [DEPLOY.md](./mds/DEPLOY.md) | Deploy Docker Compose, ordem de migrações |
 | [Escopo_Projeto_TabGis.md](./mds/Escopo_Projeto_TabGis.md) | Visão de produto e roadmap |
 
@@ -29,6 +32,7 @@
 | Documento | Conteúdo |
 |-----------|----------|
 | [ARCHITECTURE_BPMN.md](./mds/ARCHITECTURE_BPMN.md) | Diagrama de colaboração (estilo BPMN) — módulos, GitHub, PostGIS, GeoServer, GeoSampa, Mongo (pendente), deploy |
+| [MODULE_TRACE.md](./mds/MODULE_TRACE.md) | Motor Trace (Trilha): caminho origem→destino com LCA, chaves pai/filho e precedência |
 | [EVENTS_ARCHITECTURE.md](./mds/EVENTS_ARCHITECTURE.md) | Schema `events`, API, exportação |
 | [TOPOLOGY_NATIVE_POSTGIS.md](./mds/TOPOLOGY_NATIVE_POSTGIS.md) | Topologia PostGIS nativa, `gis.network_span`, API |
 | [MILESTONES.md](./mds/MILESTONES.md) | Marcos M1–M6 (entregas, testes, docs) |

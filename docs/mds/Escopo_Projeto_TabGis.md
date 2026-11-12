@@ -7,7 +7,7 @@ TabGis e uma plataforma web para gestao operacional de redes de utilities com in
 - Operar rede tecnica com contexto geografico e operacional unificado.
 - Garantir rastreabilidade (auditoria) de alteracoes criticas.
 - Manter arquitetura aberta, modular e preparada para escalabilidade.
-- Suportar evolucao de modulos OMS, MWM, DMS, IND, SMT, ESQ (esquemático), TMP e AUD.
+- Suportar evolucao de modulos OMS, MWM, DMS, IND, SMT, ESQ (esquemático unifilar + Trilha de dependência), TMP e AUD.
 - Entregar vista esquematica com metadado obrigatorio "Ir para o Mapa".
 
 ## Arquitetura de referencia

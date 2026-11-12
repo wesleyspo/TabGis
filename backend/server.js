@@ -12,6 +12,7 @@ const {
   buildEquipmentTree,
   annotateTreePath,
 } = require('./lib/schematic/buildHierarchyTree');
+const { buildDependencyPath } = require('./lib/trace/buildDependencyPath');
 const { eventRowToMongoShape } = require('./lib/events/eventRowToMongoShape');
 
 const {
@@ -2207,6 +2208,58 @@ app.get('/api/schematic/hierarchy', async (req, res) => {
   } catch (error) {
     console.error('GET /api/schematic/hierarchy', error);
     res.status(500).json({ error: 'Failed to build network hierarchy' });
+  }
+});
+
+/**
+ * Trace (Trilha) — caminho origem→destino com chaves, pai/filho e precedência.
+ * GET /api/trace/path?from=&to=
+ * Ver docs/mds/MODULE_TRACE.md
+ */
+app.get('/api/trace/path', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.esq'))) return;
+  const fromId = Number(req.query.from);
+  const toId = Number(req.query.to);
+  if (!Number.isInteger(fromId) || fromId < 1 || !Number.isInteger(toId) || toId < 1) {
+    return res.status(400).json({
+      error: 'Query params from and to must be positive integers (gis.equipment.id)',
+    });
+  }
+  try {
+    const { rows } = await pool.query(
+      `WITH RECURSIVE climb AS (
+         SELECT e.id, e.parent_equipment_id, e.location_desc, e.type_id,
+                CASE WHEN e.geom IS NOT NULL THEN ST_Y(e.geom) END AS lat,
+                CASE WHEN e.geom IS NOT NULL THEN ST_X(e.geom) END AS lng,
+                0 AS depth
+         FROM gis.equipment e
+         WHERE e.id = ANY($1::int[])
+         UNION ALL
+         SELECT p.id, p.parent_equipment_id, p.location_desc, p.type_id,
+                CASE WHEN p.geom IS NOT NULL THEN ST_Y(p.geom) END,
+                CASE WHEN p.geom IS NOT NULL THEN ST_X(p.geom) END,
+                climb.depth + 1
+         FROM gis.equipment p
+         JOIN climb ON p.id = climb.parent_equipment_id
+         WHERE climb.depth < 64
+       )
+       SELECT DISTINCT ON (c.id)
+              c.id, c.parent_equipment_id AS parent_id, c.location_desc AS label,
+              c.location_desc, c.lat, c.lng,
+              et.code AS type_code, COALESCE(et.label_pt, et.label_en) AS type_label
+       FROM climb c
+       LEFT JOIN ref.equipment_type et ON et.id = c.type_id
+       ORDER BY c.id`,
+      [[fromId, toId]]
+    );
+    const path = buildDependencyPath(fromId, toId, rows);
+    if (!path.reachable && path.reason === 'equipment_not_found') {
+      return res.status(404).json(path);
+    }
+    res.json(path);
+  } catch (error) {
+    console.error('GET /api/trace/path', error);
+    res.status(500).json({ error: 'Failed to build dependency path (trace)' });
   }
 });
 

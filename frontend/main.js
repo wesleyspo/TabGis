@@ -2351,38 +2351,46 @@ document.getElementById("esq-view-select")?.addEventListener("change", (e) => {
   }
 });
 
-/** Modo ESQ: ladder (unifilar sequencial) | tree (caminho à fonte + galhos). */
-let esqDisplayMode = "ladder";
+/** Modo ESQ: trace (trilha origem→destino) | ladder (unifilar sequencial). */
+let esqDisplayMode = "trace";
 let esqLastDetail = null;
-let esqFocusEquipmentId = null;
+let esqFromEquipmentId = null;
+let esqToEquipmentId = null;
 
 function setEsqDisplayMode(mode) {
-  esqDisplayMode = mode === "tree" ? "tree" : "ladder";
+  esqDisplayMode = mode === "ladder" ? "ladder" : "trace";
   const btnL = document.getElementById("esq-mode-ladder");
-  const btnT = document.getElementById("esq-mode-tree");
-  const focusSel = document.getElementById("esq-focus-select");
-  const focusLbl = document.querySelector(".esq-focus-label");
-  const hint = document.getElementById("esq-tree-hint");
+  const btnT = document.getElementById("esq-mode-trace");
+  const fromSel = document.getElementById("esq-from-select");
+  const toSel = document.getElementById("esq-to-select");
+  const labels = document.querySelectorAll(".esq-trace-label");
+  const hint = document.getElementById("esq-trace-hint");
   if (btnL) {
     btnL.classList.toggle("is-active", esqDisplayMode === "ladder");
     btnL.setAttribute("aria-pressed", esqDisplayMode === "ladder" ? "true" : "false");
   }
   if (btnT) {
-    btnT.classList.toggle("is-active", esqDisplayMode === "tree");
-    btnT.setAttribute("aria-pressed", esqDisplayMode === "tree" ? "true" : "false");
+    btnT.classList.toggle("is-active", esqDisplayMode === "trace");
+    btnT.setAttribute("aria-pressed", esqDisplayMode === "trace" ? "true" : "false");
   }
-  const showFocus = esqDisplayMode === "tree";
-  if (focusSel) {
-    focusSel.hidden = !showFocus;
-    focusSel.disabled = !showFocus;
+  const showTrace = esqDisplayMode === "trace";
+  if (fromSel) {
+    fromSel.hidden = !showTrace;
+    fromSel.disabled = !showTrace;
   }
-  if (focusLbl) focusLbl.hidden = !showFocus;
-  if (hint) hint.hidden = !showFocus;
+  if (toSel) {
+    toSel.hidden = !showTrace;
+    toSel.disabled = !showTrace;
+  }
+  labels.forEach((el) => {
+    el.hidden = !showTrace;
+  });
+  if (hint) hint.hidden = !showTrace;
 }
 
 async function refreshSchematicPanel(viewId) {
-  if (esqDisplayMode === "tree") {
-    await loadSchematicHierarchyFromView(viewId);
+  if (esqDisplayMode === "trace") {
+    await loadSchematicTraceFromView(viewId);
   } else {
     await loadSchematicViewDetail(viewId);
   }
@@ -2394,21 +2402,29 @@ document.getElementById("esq-mode-ladder")?.addEventListener("click", () => {
   if (Number.isFinite(id)) void refreshSchematicPanel(id);
 });
 
-document.getElementById("esq-mode-tree")?.addEventListener("click", () => {
-  setEsqDisplayMode("tree");
+document.getElementById("esq-mode-trace")?.addEventListener("click", () => {
+  setEsqDisplayMode("trace");
   const id = parseInt(document.getElementById("esq-view-select")?.value || "", 10);
   if (Number.isFinite(id)) void refreshSchematicPanel(id);
 });
 
-document.getElementById("esq-focus-select")?.addEventListener("change", (e) => {
-  const t = e.target;
-  if (!(t instanceof HTMLSelectElement)) return;
-  const eqId = parseInt(t.value, 10);
-  if (Number.isFinite(eqId)) {
-    esqFocusEquipmentId = eqId;
-    void loadSchematicHierarchy(eqId);
+function onEsqTraceEndpointChange() {
+  const fromId = parseInt(document.getElementById("esq-from-select")?.value || "", 10);
+  const toId = parseInt(document.getElementById("esq-to-select")?.value || "", 10);
+  if (Number.isFinite(fromId) && fromId > 0) esqFromEquipmentId = fromId;
+  if (Number.isFinite(toId) && toId > 0) esqToEquipmentId = toId;
+  if (
+    Number.isFinite(esqFromEquipmentId) &&
+    Number.isFinite(esqToEquipmentId) &&
+    esqFromEquipmentId > 0 &&
+    esqToEquipmentId > 0
+  ) {
+    void loadSchematicTrace(esqFromEquipmentId, esqToEquipmentId);
   }
-});
+}
+
+document.getElementById("esq-from-select")?.addEventListener("change", onEsqTraceEndpointChange);
+document.getElementById("esq-to-select")?.addEventListener("change", onEsqTraceEndpointChange);
 
 const ORDER_CATEGORY_I18N = {
   repair: "UI_OP_CAT_REPAIR",
@@ -3664,11 +3680,12 @@ function renderSchematicDetail(detail) {
   )}</div>`;
 }
 
-function populateEsqFocusSelect(nodes) {
-  const sel = document.getElementById("esq-focus-select");
-  if (!sel) return;
+function populateEsqTraceSelects(nodes) {
+  const fromSel = document.getElementById("esq-from-select");
+  const toSel = document.getElementById("esq-to-select");
+  if (!fromSel || !toSel) return;
   const withEq = (nodes || []).filter((n) => n.equipment_id != null);
-  sel.innerHTML = withEq
+  const opts = withEq
     .map(
       (n) =>
         `<option value="${escapeHtml(String(n.equipment_id))}">${escapeHtml(
@@ -3677,142 +3694,170 @@ function populateEsqFocusSelect(nodes) {
     )
     .join("");
   if (!withEq.length) {
-    sel.innerHTML = `<option value="">${escapeHtml(
+    const empty = `<option value="">${escapeHtml(
       uiText("UI_OP_ESQ_FOCUS_EMPTY", "Sem equipamentos ligados nesta vista")
     )}</option>`;
+    fromSel.innerHTML = empty;
+    toSel.innerHTML = empty;
     return;
   }
-  if (
-    esqFocusEquipmentId &&
-    withEq.some((n) => Number(n.equipment_id) === Number(esqFocusEquipmentId))
-  ) {
-    sel.value = String(esqFocusEquipmentId);
-  } else {
-    // Prefer leaf / last node with equipment
-    const last = withEq[withEq.length - 1];
-    esqFocusEquipmentId = Number(last.equipment_id);
-    sel.value = String(esqFocusEquipmentId);
+  fromSel.innerHTML = opts;
+  toSel.innerHTML = opts;
+  const ids = withEq.map((n) => Number(n.equipment_id));
+  if (!esqFromEquipmentId || !ids.includes(Number(esqFromEquipmentId))) {
+    esqFromEquipmentId = ids[0];
   }
+  if (!esqToEquipmentId || !ids.includes(Number(esqToEquipmentId))) {
+    esqToEquipmentId = ids[ids.length - 1];
+  }
+  fromSel.value = String(esqFromEquipmentId);
+  toSel.value = String(esqToEquipmentId);
 }
 
-function renderEsqTreeNodeHtml(node) {
-  if (!node) return "";
-  const classes = ["esq-tree-node"];
-  if (node.is_source) classes.push("esq-tree-node--source");
-  if (node.on_path) classes.push("esq-tree-node--path");
-  if (node.is_focus) classes.push("esq-tree-node--focus");
-  if (node.is_branch) classes.push("esq-tree-node--branch");
-  const type = node.type_label || node.type_code || "";
-  const lat = node.lat != null ? Number(node.lat) : NaN;
-  const lng = node.lng != null ? Number(node.lng) : NaN;
-  const mapBtn =
-    Number.isFinite(lat) && Number.isFinite(lng)
-      ? `<button type="button" class="mock-btn-ir esq-map-btn" data-lat="${lat}" data-lng="${lng}" data-map-source="gis">${escapeHtml(
-          uiText("UI_OP_GO_MAP", "Ir para")
-        )}</button>`
-      : "";
-  const kids = Array.isArray(node.children) ? node.children : [];
-  const kidsHtml = kids.length
-    ? `<ul class="esq-tree-children">${kids.map(renderEsqTreeNodeHtml).join("")}</ul>`
-    : "";
-  return `<li class="${classes.join(" ")}" data-equipment-id="${escapeHtml(String(node.id))}">
-    <div class="esq-tree-card">
-      <span class="esq-tree-badge">${escapeHtml(String(type || "—"))}</span>
-      <span class="esq-tree-label">${escapeHtml(String(node.label || node.location_desc || "—"))}</span>
-      ${mapBtn}
-    </div>
-    ${kidsHtml}
-  </li>`;
-}
-
-function renderSchematicHierarchy(data) {
+function renderSchematicTrace(data) {
   const root = document.getElementById("esq-schematic-root");
   if (!root || !data) return;
-  const path = Array.isArray(data.path_to_source) ? data.path_to_source : [];
-  const pathHtml = path
-    .map((p, i) => {
-      const isLast = i === path.length - 1;
-      const isFirst = i === 0;
-      return `<li class="esq-path-step${isFirst ? " esq-path-step--source" : ""}${
-        isLast ? " esq-path-step--focus" : ""
-      }"><span class="esq-path-label">${escapeHtml(
-        String(p.label || p.location_desc)
-      )}</span><span class="esq-path-type">${escapeHtml(
-        String(p.type_label || p.type_code || "")
-      )}</span></li>`;
-    })
-    .join('<li class="esq-path-arrow" aria-hidden="true">↓</li>');
 
-  const treeHtml = data.tree
-    ? `<ul class="esq-tree" role="tree">${renderEsqTreeNodeHtml(data.tree)}</ul>`
-    : `<p class="mock-hint">${escapeHtml(
-        uiText("UI_OP_ESQ_TREE_EMPTY", "Sem hierarquia para este equipamento.")
-      )}</p>`;
+  if (!data.reachable) {
+    root.innerHTML = `<div class="esq-schematic-header">
+      <span class="esq-schematic-name">${escapeHtml(
+        uiText("UI_OP_ESQ_MODE_TRACE", "Trilha")
+      )}</span>
+      <span class="esq-schematic-badge">trace</span>
+    </div>
+    <p class="mock-hint">${escapeHtml(
+      uiText(
+        "UI_OP_ESQ_TRACE_UNREACHABLE",
+        "Caminho não alcançável entre origem e destino (árvores desligadas ou equipamento em falta)."
+      )
+    )} <code>${escapeHtml(String(data.reason || ""))}</code></p>`;
+    return;
+  }
 
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  const keysHtml = keys
+    .map((k) => `<span class="esq-trace-key">${escapeHtml(String(k))}</span>`)
+    .join('<span class="esq-trace-key-sep" aria-hidden="true">→</span>');
+
+  const hops = Array.isArray(data.hops) ? data.hops : [];
+  const hopParts = [];
+  for (let i = 0; i < hops.length; i += 1) {
+    const h = hops[i];
+    const role = String(h.role || "transit");
+    const roleLabels = {
+      origin: uiText("UI_OP_ESQ_TRACE_ROLE_ORIGIN", "Origem"),
+      destination: uiText("UI_OP_ESQ_TRACE_ROLE_DEST", "Destino"),
+      transit: uiText("UI_OP_ESQ_TRACE_ROLE_TRANSIT", "Trânsito"),
+      lca: uiText("UI_OP_ESQ_TRACE_ROLE_LCA", "Ancestral comum"),
+      origin_destination: uiText("UI_OP_ESQ_TRACE_ROLE_BOTH", "Origem = destino"),
+    };
+    const roleLabel = roleLabels[role] || role;
+    const lat = h.lat != null ? Number(h.lat) : NaN;
+    const lng = h.lng != null ? Number(h.lng) : NaN;
+    const mapBtn =
+      Number.isFinite(lat) && Number.isFinite(lng)
+        ? `<button type="button" class="mock-btn-ir esq-map-btn" data-lat="${lat}" data-lng="${lng}" data-map-source="gis">${escapeHtml(
+            uiText("UI_OP_GO_MAP", "Ir para")
+          )}</button>`
+        : "";
+    const parentTxt =
+      h.parent_id != null
+        ? String(h.parent_id)
+        : uiText("UI_OP_ESQ_TRACE_NONE", "—");
+    const childTxt =
+      h.child_id != null ? String(h.child_id) : uiText("UI_OP_ESQ_TRACE_NONE", "—");
+    hopParts.push(`<article class="esq-trace-hop esq-trace-hop--${escapeHtml(
+      role
+    )}" data-equipment-id="${escapeHtml(String(h.equipment_id))}">
+      <div class="esq-trace-prec" title="${escapeHtml(
+        uiText("UI_OP_ESQ_TRACE_PRECEDENCE", "Precedência")
+      )}">${escapeHtml(String(h.precedence))}</div>
+      <div class="esq-trace-hop-body">
+        <div class="esq-trace-hop-top">
+          <span class="esq-trace-role">${escapeHtml(roleLabel)}</span>
+          <span class="esq-trace-type">${escapeHtml(
+            String(h.type_label || h.type_code || "")
+          )}</span>
+        </div>
+        <div class="esq-trace-label">${escapeHtml(
+          String(h.label || h.location_desc || `#${h.equipment_id}`)
+        )}</div>
+        <div class="esq-trace-keys-row" title="equipamento · pai · filho">
+          <span><abbr title="chave">${escapeHtml(
+            uiText("UI_OP_ESQ_TRACE_KEY", "chave")
+          )}</abbr> <strong>${escapeHtml(String(h.equipment_id))}</strong></span>
+          <span><abbr title="pai">${escapeHtml(
+            uiText("UI_OP_ESQ_TRACE_PARENT", "pai")
+          )}</abbr> <strong>${escapeHtml(parentTxt)}</strong></span>
+          <span><abbr title="filho">${escapeHtml(
+            uiText("UI_OP_ESQ_TRACE_CHILD", "filho")
+          )}</abbr> <strong>${escapeHtml(childTxt)}</strong></span>
+        </div>
+        <div class="esq-trace-actions">${mapBtn}</div>
+      </div>
+    </article>`);
+    if (i < hops.length - 1) {
+      hopParts.push(`<div class="esq-trace-dep" aria-hidden="true">
+        <div class="esq-trace-dep-line"></div>
+        <span class="esq-trace-dep-label">${escapeHtml(
+          uiText("UI_OP_ESQ_TRACE_DEPENDS", "depende ↓")
+        )}</span>
+      </div>`);
+    }
+  }
+
+  const dir = data.direction ? String(data.direction) : "";
   root.innerHTML = `
     <div class="esq-schematic-header">
       <span class="esq-schematic-name">${escapeHtml(
-        uiText("UI_OP_ESQ_MODE_TREE", "Árvore")
+        uiText("UI_OP_ESQ_MODE_TRACE", "Trilha")
       )}</span>
-      <span class="esq-schematic-badge">hierarchy</span>
+      <span class="esq-schematic-badge">trace</span>
+      <span class="esq-schematic-vkv">${escapeHtml(dir)}</span>
     </div>
-    <div class="esq-path-block">
+    <div class="esq-trace-keys-block">
       <h5 class="esq-subheading">${escapeHtml(
-        uiText("UI_OP_ESQ_PATH_TITLE", "Caminho até a fonte")
+        uiText("UI_OP_ESQ_TRACE_KEYS_TITLE", "Chaves no caminho")
       )}</h5>
-      <ol class="esq-path-list">${pathHtml || `<li class="mock-hint">—</li>`}</ol>
+      <div class="esq-trace-keys" role="list">${keysHtml || "—"}</div>
     </div>
-    <div class="esq-tree-block">
-      <h5 class="esq-subheading">${escapeHtml(
-        uiText("UI_OP_ESQ_TREE_TITLE", "Árvore da rede (galhos)")
-      )}</h5>
-      <p class="esq-tree-legend">
-        <span class="esq-legend esq-legend--path">${escapeHtml(
-          uiText("UI_OP_ESQ_LEGEND_PATH", "Caminho")
-        )}</span>
-        <span class="esq-legend esq-legend--focus">${escapeHtml(
-          uiText("UI_OP_ESQ_LEGEND_FOCUS", "Ponto seleccionado")
-        )}</span>
-        <span class="esq-legend esq-legend--branch">${escapeHtml(
-          uiText("UI_OP_ESQ_LEGEND_BRANCH", "Galho / ramo irmão")
-        )}</span>
-      </p>
-      ${treeHtml}
+    <div class="esq-trace-spine" role="list">
+      ${hopParts.join("") || `<p class="mock-hint">—</p>`}
     </div>`;
 }
 
-async function loadSchematicHierarchy(equipmentId) {
+async function loadSchematicTrace(fromId, toId) {
   const root = document.getElementById("esq-schematic-root");
   if (root) root.innerHTML = "";
   setEsqStatusMessage(i18nCache.UI_OP_STATUS_LOADING_SCHEMATIC || "A carregar…", false);
   try {
-    const r = await fetch(`/api/schematic/hierarchy?equipment_id=${equipmentId}`, {
+    const r = await fetch(`/api/trace/path?from=${fromId}&to=${toId}`, {
       headers: buildSessionHeaders(),
     });
     if (isForbiddenResponse(r)) {
       setEsqStatusMessage("Sem privilégio para ESQ (module.esq).", true);
       return;
     }
-    if (!r.ok) {
+    if (!r.ok && r.status !== 404) {
       setEsqStatusMessage(
-        i18nCache.UI_OP_ESQ_LOAD_FAIL || "Falha ao carregar hierarquia.",
+        i18nCache.UI_OP_ESQ_LOAD_FAIL || "Falha ao carregar a trilha.",
         true
       );
       return;
     }
     const data = await r.json();
     setEsqStatusMessage("", false);
-    renderSchematicHierarchy(data);
+    renderSchematicTrace(data);
   } catch (e) {
     console.error(e);
     setEsqStatusMessage(
-      i18nCache.UI_OP_ESQ_LOAD_FAIL || "Falha ao carregar hierarquia.",
+      i18nCache.UI_OP_ESQ_LOAD_FAIL || "Falha ao carregar a trilha.",
       true
     );
   }
 }
 
-async function loadSchematicHierarchyFromView(viewId) {
+async function loadSchematicTraceFromView(viewId) {
   setEsqStatusMessage(i18nCache.UI_OP_STATUS_LOADING_SCHEMATIC || "A carregar…", false);
   try {
     const r = await fetch(`/api/schematic/views/${viewId}`, {
@@ -3825,9 +3870,12 @@ async function loadSchematicHierarchyFromView(viewId) {
     if (!r.ok) throw new Error("view fail");
     const detail = await r.json();
     esqLastDetail = detail;
-    populateEsqFocusSelect(detail.nodes || []);
-    const eqId = esqFocusEquipmentId || Number(document.getElementById("esq-focus-select")?.value);
-    if (!Number.isFinite(eqId) || eqId < 1) {
+    populateEsqTraceSelects(detail.nodes || []);
+    const fromId =
+      esqFromEquipmentId || Number(document.getElementById("esq-from-select")?.value);
+    const toId =
+      esqToEquipmentId || Number(document.getElementById("esq-to-select")?.value);
+    if (!Number.isFinite(fromId) || fromId < 1 || !Number.isFinite(toId) || toId < 1) {
       setEsqStatusMessage(
         uiText(
           "UI_OP_ESQ_FOCUS_EMPTY",
@@ -3840,13 +3888,13 @@ async function loadSchematicHierarchyFromView(viewId) {
         root.innerHTML = `<p class="mock-hint">${escapeHtml(
           uiText(
             "UI_OP_ESQ_FOCUS_EMPTY",
-            "Sem equipamentos ligados nesta vista para montar a árvore."
+            "Sem equipamentos ligados nesta vista para montar a trilha."
           )
         )}</p>`;
       }
       return;
     }
-    await loadSchematicHierarchy(eqId);
+    await loadSchematicTrace(fromId, toId);
   } catch (e) {
     console.error(e);
     setEsqStatusMessage(
@@ -3880,7 +3928,7 @@ async function loadSchematicViewDetail(id) {
     }
     const detail = await r.json();
     esqLastDetail = detail;
-    populateEsqFocusSelect(detail.nodes || []);
+    populateEsqTraceSelects(detail.nodes || []);
     setEsqStatusMessage("", false);
     renderSchematicDetail(detail);
   } catch (e) {
