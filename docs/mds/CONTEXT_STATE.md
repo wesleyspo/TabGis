@@ -28,7 +28,7 @@
 | **Stack Docker** | Assumida operacional em `homeserver:8088` (`infra/docker-compose.yml`) |
 | **Trabalho local** | M5b (código + docs); L2 PATCH `/api/mwm/displacements/:id`; L4 PATCH `/api/teams/:id` (última posição); L1 decisão em `OPERATIONS_MWM.md` §6 |
 
-### Entregas recentes (sessão 2026-11-12 — Etapas 0, 1, 2 e 3 concluídas)
+### Entregas recentes (sessão 2026-11-12 — Etapas 0 a 6 concluídas — 100% do Roadmap)
 
 - **Governança IA & Agentes (`AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.agents/skills/`):** Contexto otimizado em 3 camadas, protocolo inviolável de ambiente compartilhado (proibido reiniciar servidor/banco sem validar uso e pedir permissão), 6 agentes especialistas nomeados (`ana-funcional`, `carlos-web-diagramas`, `pedro-postgis`, `ines-infra`, `tiago-tester`, `helena-scada-gis`) e trava Stage-Gatekeeper (`ROADMAP_ETAPAS_GATEKEEPER.md`).
 - **Especificação do Framework Unifilar (`FRAMEWORK_DIAGRAMAS_UNIFILARES.md`):** Documentação funcional e técnica completa do entregável principal (7 leis visuais didáticas, integração de contingência Smallworld GE / Oracle / SCADA e matriz multi-utilities Energia/Água/Gás/Telecom).
@@ -37,7 +37,16 @@
   - Três modos integrados na aba **ESQ**: **Trilha** (`trace`), **Unifilar em Escada** (`ladder`) e **Ramos / Galhos Ortogonais** (`branches` separando Fonte/SE, Ramal Leste, Ramal Oeste e Fronteira de Socorro NA).
   - Selos operacionais didáticos (`NF · ENERGIZADO`, `NA · SOCORRO`, `⚠️ FORA DO NORMAL (B)`, `🔒 BLOQUEIO SCADA / LOTO`, `⚡ JUSANTE AFETADO`), pílulas de fase `A/B/C` (`F` fechada vs `A` aberta) e filtro rápido «Destacar anomalias / LOTO».
   - **Regra de Ouro Bidirecional 2.0:** «Ir para o Mapa» em qualquer nó/hop do diagrama e botão «Ver no Unifilar» na ficha de equipamento da Ordem OMS, abrindo a guia ESQ e destacando o ativo no inspector.
-  - **Simulador de Manobras & Trava LOTO (`PATCH /api/equipment/:id/state` + `#esq-node-inspector`):** Permite abrir/fechar chaves, restaurar estado normal, aplicar/retirar Bloqueio SCADA (LOTO) com trava HTTP `409 HOLD_TAG_LOCKED` e Assistente de Isolamento & Socorro; **60 testes unitários verdes (`0 fail`)**.
+  - **Simulador de Manobras & Trava LOTO (`PATCH /api/equipment/:id/state` + `#esq-node-inspector`):** Permite abrir/fechar chaves, restaurar estado normal, aplicar/retirar Bloqueio SCADA (LOTO) com trava HTTP `409 HOLD_TAG_LOCKED` e Assistente de Isolamento & Socorro.
+- **Etapa 4 — Convergência Operacional OMS + MWM + DMS + IND + SMT + AUD:**
+  - Eliminação dos placeholders estáticos nas abas **DMS** (`loadDmsLivePanel`), **IND** (`loadIndLivePanel` com cálculo de CHI, clientes afetados, equipes ativas e anomalias/LOTO), **SMT** (`loadSmtLivePanel` com grandezas polimórficas por setor) e **AUD** (exibindo tanto `audit.operations_row_archive` quanto o diário imutável `events.event`).
+  - Exibição de badges da equipe MWM atribuída (`🚐 EQ-...`) diretamente nos cartões de nós do diagrama unifilar quando há Ordem OMS ativa.
+- **Etapa 5 — Integração de Contingência Smallworld GE / Oracle Spatial & SCADA (`importExternalNetwork.js`, `CONTINGENCY_SMALLWORLD_ORACLE_SCADA.md`):**
+  - Mapeador canônico de classes Smallworld (`eo_*`, `ws_*`, `gd_*`, `mit_*`) e conversor `SDO_GEOMETRY` (`2001` Ponto / `2002` Linha) do Oracle Spatial.
+  - Endpoints `POST /api/contingency/import-network` (com suporte a `dry_run=true`) e `POST /api/scada/telemetry-event`.
+- **Etapa 6 — Expansão Multi-Utilities Água, Gás e Telecom (`30_multi_utility_views_water_gas_telecom.sql`):**
+  - Vistas esquemáticas completas e equipamentos GIS semeados para **Água (`demo_water_adutora`, `L/s · mca`)**, **Gás (`demo_gas_citygate`, `Nm³/h · bar`)** e **Telecom FTTH (`demo_telecom_ftth`, `dBm · dB`)**, além do seletor de setor `#esq-domain-filter` na barra de ferramentas do ESQ.
+  - **65 testes unitários verdes (`0 fail`)** em `backend/lib/**/*.test.js`.
 
 ### Entregas recentes (sessão 2026-09-05)
 
@@ -227,6 +236,7 @@ Script de geração: `infra/scripts/setup_municipios_alvo_sp.sh`
 | `infra/sql/27_schematic_hierarchy_tree.sql` | Hierarquia GIS (trafos) + vista `demo_tree_se` com ramos | aba ESQ / Trace |
 | `infra/sql/28_trace_module_i18n.sql` | Traduções UI do modo Trilha | ESQ Trace |
 | `infra/sql/29_gis_unifilar_operational_metadata.sql` | Etapa 1: `ref.equipment_type` expandido (religador, chave NF, chave NA socorro, disjuntor, fusível), `ref.monitoring_status` (Tag SCADA/LOTO), massa com estados normais vs anormais | `docs/mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md` |
+| `infra/sql/30_multi_utility_views_water_gas_telecom.sql` | Etapa 6: Tipos `ref.equipment_type`, ativos `gis.equipment` e vistas `schematic.network_view` completas para Água (`demo_water_adutora`), Gás (`demo_gas_citygate`) e Telecom FTTH (`demo_telecom_ftth`) | `docs/mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md` |
 | `infra/scripts/apply_poc_test_mass.sh` | Executa o SQL 14 contra o contentor `db` (`psql`) | — |
 | `infra/scripts/repair_geosampa_mbtiles.py` | Reparação incremental do MBTiles GeoSampa (só tiles em falta na tabela `tiles`) | `docs/mds/GeoSampa_offline_tecnico.md` |
 | `infra/scripts/repair_geosampa_offline_mbtiles.sh` | Wrapper venv para a reparação; típico em background: `nohup … >> /tmp/geosampa_repair.log &` | `docs/mds/GeoSampa_offline_operacao.md` |

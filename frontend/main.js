@@ -2348,6 +2348,9 @@ document.getElementById("weather-map-opacity")?.addEventListener("input", () => 
         if (!map.hasLayer(mwmOperationalRoutesGroup)) mwmOperationalRoutesGroup.addTo(map);
       });
     }
+    if (id === "dms") void loadDmsLivePanel();
+    if (id === "ind") void loadIndLivePanel();
+    if (id === "smt") void loadSmtLivePanel();
     if (id === "esq") {
       void loadSchematicViewList();
     }
@@ -2355,6 +2358,10 @@ document.getElementById("weather-map-opacity")?.addEventListener("input", () => 
     if (id === "aud") loadAuditArchiveFromApi();
   });
 })();
+
+document.getElementById("esq-domain-filter")?.addEventListener("change", () => {
+  void populateAndSelectSchematicViewByDomain();
+});
 
 document.getElementById("esq-view-select")?.addEventListener("change", (e) => {
   const t = e.target;
@@ -3549,6 +3556,93 @@ function focusOperationalMapOnSchematicElement(lat, lng, opts) {
 
 let schematicViewList = [];
 
+function resolveViewUtilityDomain(v) {
+  const meta = (v && typeof v.metadata === "object" && v.metadata !== null) ? v.metadata : {};
+  if (meta.utility_domain) return String(meta.utility_domain).toLowerCase();
+  const code = String((v && v.code) || "").toLowerCase();
+  if (code.includes("water")) return "water";
+  if (code.includes("gas")) return "gas";
+  if (code.includes("telecom") || code.includes("ftth")) return "telecom";
+  return "electricity";
+}
+
+function resolveDomainTelemetryUnits(domain, metaV) {
+  const d = String(domain || "electricity").toLowerCase();
+  if (d === "water") {
+    return {
+      icon: "💧",
+      domainLabel: "Água / Saneamento",
+      primaryLabel: "Vazão (L/s)",
+      secondaryLabel: "Pressão (mca)",
+      primaryUnit: "L/s",
+      secondaryUnit: "mca",
+      headerMeta: metaV?.nominal_pressure_mca != null ? ` · ${metaV.nominal_pressure_mca} mca` : " · DMC/Adutora",
+    };
+  }
+  if (d === "gas") {
+    return {
+      icon: "🔥",
+      domainLabel: "Gás Canalizado",
+      primaryLabel: "Vazão (Nm³/h)",
+      secondaryLabel: "Pressão (bar)",
+      primaryUnit: "Nm³/h",
+      secondaryUnit: "bar",
+      headerMeta: metaV?.nominal_pressure_bar != null ? ` · ${metaV.nominal_pressure_bar} bar` : " · MP/ERP",
+    };
+  }
+  if (d === "telecom") {
+    return {
+      icon: "🌐",
+      domainLabel: "Telecom / FTTH",
+      primaryLabel: "Pot. Óptica (dBm)",
+      secondaryLabel: "Atenuação (dB)",
+      primaryUnit: "dBm",
+      secondaryUnit: "dB",
+      headerMeta: metaV?.wavelength_nm != null ? ` · ${metaV.wavelength_nm} nm GPON` : " · GPON/FTTH",
+    };
+  }
+  return {
+    icon: "⚡",
+    domainLabel: "Energia Elétrica",
+    primaryLabel: i18nCache.UI_OP_ESQ_P_KW || "P (kW)",
+    secondaryLabel: i18nCache.UI_OP_ESQ_Q_KVAR || "Q (kVAr)",
+    primaryUnit: "kW",
+    secondaryUnit: "kVAr",
+    headerMeta: metaV?.voltage_kv != null ? ` · ${Number(metaV.voltage_kv)} kV` : "",
+  };
+}
+
+async function populateAndSelectSchematicViewByDomain() {
+  const sel = document.getElementById("esq-view-select");
+  const root = document.getElementById("esq-schematic-root");
+  if (!sel || !root) return;
+  const domFilter = document.getElementById("esq-domain-filter")?.value || "all";
+  const filtered =
+    domFilter === "all"
+      ? schematicViewList
+      : schematicViewList.filter((v) => resolveViewUtilityDomain(v) === domFilter);
+  if (!filtered.length) {
+    sel.innerHTML = "";
+    sel.disabled = true;
+    root.innerHTML = `<p class="mock-hint esq-schematic-empty">Sem vistas esquemáticas para o setor selecionado.</p>`;
+    return;
+  }
+  sel.disabled = false;
+  const prev = sel.value;
+  sel.innerHTML = filtered
+    .map(
+      (v) => `<option value="${v.id}">${escapeHtml(String(v.name))} (${escapeHtml(
+        String(v.view_kind)
+      )})</option>`
+    )
+    .join("");
+  if (prev && filtered.some((v) => String(v.id) === prev)) {
+    sel.value = prev;
+  }
+  // Para domínios com topologia em galhos, se o utilizador filtrou Água/Gás/Telecom no modo Trilha, usar Ramos/Galhos ou manter seleção
+  await refreshSchematicPanel(parseInt(sel.value, 10));
+}
+
 async function loadSchematicViewList() {
   const sel = document.getElementById("esq-view-select");
   const root = document.getElementById("esq-schematic-root");
@@ -3584,20 +3678,8 @@ async function loadSchematicViewList() {
       setEsqStatusMessage("", false);
       return;
     }
-    sel.disabled = false;
-    const prev = sel.value;
-    sel.innerHTML = schematicViewList
-      .map(
-        (v) => `<option value="${v.id}">${escapeHtml(String(v.name))} (${escapeHtml(
-          String(v.view_kind)
-        )})</option>`
-      )
-      .join("");
-    if (prev && schematicViewList.some((v) => String(v.id) === prev)) {
-      sel.value = prev;
-    }
     setEsqStatusMessage("", false);
-    await loadSchematicViewDetail(parseInt(sel.value, 10));
+    await populateAndSelectSchematicViewByDomain();
   } catch (e) {
     console.error(e);
     setEsqStatusMessage(
@@ -3826,23 +3908,51 @@ function renderDidacticNodeCard(n, upstreamEffect) {
   }
 
   const rollup = n.downstream_rollup;
+  const eqCodeStr = String(n.equipment_location_desc || "").trim();
+  const matchingOrders = eqCodeStr
+    ? workOrdersListCache.filter(
+        (wo) =>
+          String(wo.equipment_code || "").trim() === eqCodeStr &&
+          !["closed", "cancelled", "completed"].includes(String(wo.status || "").toLowerCase())
+      )
+    : [];
+  const teamCodes = Array.from(
+    new Set([
+      ...(Array.isArray(rollup?.assigned_team_codes) ? rollup.assigned_team_codes : []),
+      ...matchingOrders.map((wo) => wo.team_code).filter(Boolean),
+    ])
+  );
   const consTotal = rollup
     ? Number(rollup.total_consumers_downstream ?? rollup.downstream_consumers_total ?? 0)
     : 0;
-  const ordTotal = rollup
-    ? Number(rollup.total_open_orders_downstream ?? rollup.downstream_open_orders_total ?? 0)
-    : 0;
+  const ordTotal = Math.max(
+    rollup
+      ? Number(rollup.total_open_orders_downstream ?? rollup.downstream_open_orders_total ?? 0)
+      : 0,
+    matchingOrders.length
+  );
   let rollupHtml = "";
-  if (consTotal > 0 || ordTotal > 0) {
+  if (consTotal > 0 || ordTotal > 0 || teamCodes.length > 0) {
     rollupHtml = `<div class="esq-rollup-strip">
-      <span class="esq-rollup-chip" title="Consumidores a jusante">👥 ${escapeHtml(
-        String(consTotal)
-      )} cli</span>
+      ${
+        consTotal > 0
+          ? `<span class="esq-rollup-chip" title="Consumidores a jusante">👥 ${escapeHtml(
+              String(consTotal)
+            )} cli</span>`
+          : ""
+      }
       ${
         ordTotal > 0
-          ? `<span class="esq-rollup-chip esq-rollup-chip--orders" title="Ordens OMS abertas a jusante">📋 ${escapeHtml(
+          ? `<span class="esq-rollup-chip esq-rollup-chip--orders" title="Ordens OMS abertas no trecho">📋 ${escapeHtml(
               String(ordTotal)
             )} OS</span>`
+          : ""
+      }
+      ${
+        teamCodes.length > 0
+          ? `<span class="esq-rollup-chip" style="border-color:rgba(34,197,94,0.45);color:#bbf7d0;" title="Equipa MWM atribuída">🚐 ${escapeHtml(
+              teamCodes.join(", ")
+            )}</span>`
           : ""
       }
     </div>`;
@@ -4132,8 +4242,6 @@ function renderSchematicDetail(detail) {
   root.classList.toggle("esq-schematic-root--filter-abnormal", esqFilterAbnormalOnly);
   const nodes = (detail.nodes || []).slice().sort((x, y) => Number(x.seq_no) - Number(y.seq_no));
   const edges = detail.edges || [];
-  const pLabel = i18nCache.UI_OP_ESQ_P_KW || "P (kW)";
-  const qLabel = i18nCache.UI_OP_ESQ_Q_KVAR || "Q (kVAr)";
 
   if (!nodes.length) {
     root.innerHTML = `<p class="mock-hint">—</p>`;
@@ -4143,16 +4251,19 @@ function renderSchematicDetail(detail) {
   const upMap = computeClientUpstreamMap(nodes, edges);
 
   const metaV = (detail.view && detail.view.metadata) || {};
-  const vkv =
-    metaV && typeof metaV === "object" && metaV.voltage_kv != null
-      ? ` · ${Number(metaV.voltage_kv)} kV`
-      : "";
+  const viewDomain = resolveViewUtilityDomain(detail.view);
+  const domUnits = resolveDomainTelemetryUnits(viewDomain, metaV);
+  const pLabel = domUnits.primaryLabel;
+  const qLabel = domUnits.secondaryLabel;
+  const vkv = domUnits.headerMeta;
   const head = detail.view
     ? `<div class="esq-schematic-header"><span class="esq-schematic-name">${escapeHtml(
         String(detail.view.name)
       )}</span><span class="esq-schematic-badge">${escapeHtml(
         String(detail.view.view_kind)
-      )}</span><span class="esq-schematic-vkv">${escapeHtml(String(vkv))}</span></div>`
+      )} · ${escapeHtml(domUnits.domainLabel)}</span><span class="esq-schematic-vkv">${escapeHtml(
+        String(vkv)
+      )}</span></div>`
     : "";
 
   // Modo Galhos Ortogonais (Ramos Leste / Oeste / Socorro NA)
@@ -4180,7 +4291,11 @@ function renderSchematicDetail(detail) {
             const pq = e
               ? `<div class="esq-connector-pq" style="margin:2px 0;">↓ ${escapeHtml(
                   e.label || ""
-                )} (${formatSchematicPowerKw(e.active_power_kw)} kW)</div>`
+                )} (${formatSchematicPowerKw(e.active_power_kw)} ${escapeHtml(
+                  domUnits.primaryUnit
+                )} · ${formatSchematicPowerKw(e.reactive_power_kvar)} ${escapeHtml(
+                  domUnits.secondaryUnit
+                )})</div>`
               : `<div class="esq-connector-pq">↓</div>`;
             return card + pq;
           }
@@ -4700,14 +4815,267 @@ async function loadTeamsFromApi() {
   }
 }
 
+async function fetchAllSchematicDetailsForDashboard() {
+  const viewsRes = await fetch("/api/schematic/views", { headers: buildSessionHeaders() });
+  if (!viewsRes.ok) return [];
+  const views = await viewsRes.json();
+  const details = await Promise.all(
+    views.map(async (v) => {
+      try {
+        const r = await fetch(`/api/schematic/views/${v.id}`, { headers: buildSessionHeaders() });
+        if (!r.ok) return null;
+        return await r.json();
+      } catch {
+        return null;
+      }
+    })
+  );
+  return details.filter(Boolean);
+}
+
+async function loadDmsLivePanel() {
+  const root = document.getElementById("dms-live-root");
+  if (!root) return;
+  root.innerHTML = `<p class="mock-hint">A carregar ativos telemedidos e fronteiras de manobra…</p>`;
+  try {
+    const details = await fetchAllSchematicDetailsForDashboard();
+    const rows = [];
+    const seenEq = new Set();
+    details.forEach((d) => {
+      const dom = resolveViewUtilityDomain(d.view);
+      const domInfo = resolveDomainTelemetryUnits(dom, d.view?.metadata);
+      (d.nodes || []).forEach((n) => {
+        const eqKey = n.equipment_id ? `eq:${n.equipment_id}` : `node:${n.id}`;
+        if (seenEq.has(eqKey)) return;
+        seenEq.add(eqKey);
+        const op = deriveClientNodeOperationalState(n);
+        const fCoord = schematicNodeFocusCoords(n);
+        rows.push({
+          domIcon: domInfo.icon,
+          domLabel: domInfo.domainLabel,
+          viewId: d.view?.id,
+          node: n,
+          op,
+          fCoord,
+        });
+      });
+    });
+    if (!rows.length) {
+      root.innerHTML = `<p class="mock-hint">Sem dispositivos telemedidos disponíveis.</p>`;
+      return;
+    }
+    const trs = rows
+      .map(({ domIcon, domLabel, node, op, fCoord }) => {
+        const badges = buildClientDidacticBadges(op, false, [])
+          .map(
+            (b) =>
+              `<span class="esq-didactic-badge esq-didactic-badge--${escapeHtml(
+                b.severity
+              )}">${escapeHtml(b.label_pt)}</span>`
+          )
+          .join(" ");
+        const mapBtn = fCoord
+          ? `<button type="button" class="mock-btn-ir esq-map-btn" data-lat="${fCoord.lat}" data-lng="${fCoord.lng}" data-map-source="${fCoord.source}">Ir para</button>`
+          : "";
+        const esqBtn =
+          node.equipment_id != null
+            ? `<button type="button" class="mock-btn-ir dms-open-esq-btn" data-equipment-id="${escapeHtml(
+                String(node.equipment_id)
+              )}" data-equipment-code="${escapeHtml(
+                String(node.equipment_location_desc || node.label || "")
+              )}">Ver no Unifilar</button>`
+            : "";
+        return `<tr>
+          <td>${domIcon} ${escapeHtml(domLabel)}</td>
+          <td><strong>${escapeHtml(String(node.label))}</strong><br/><span class="mock-hint">${escapeHtml(
+          String(node.equipment_location_desc || "—")
+        )}</span></td>
+          <td>${badges}</td>
+          <td>${renderPhasesPillsHtml(op)}</td>
+          <td>${escapeHtml(op.monitoring_label_pt || "Telemedido")}</td>
+          <td style="white-space:nowrap;">${mapBtn} ${esqBtn}</td>
+        </tr>`;
+      })
+      .join("");
+    root.innerHTML = `
+      <table class="mock-table">
+        <thead>
+          <tr>
+            <th>Setor</th>
+            <th>Equipamento / Nó</th>
+            <th>Estado Operacional</th>
+            <th>Fases / Vias</th>
+            <th>Supervisão SCADA</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody>${trs}</tbody>
+      </table>
+    `;
+    root.querySelectorAll(".dms-open-esq-btn").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        const eqId = parseInt(ev.currentTarget.getAttribute("data-equipment-id") || "", 10);
+        const eqCode = ev.currentTarget.getAttribute("data-equipment-code") || "";
+        if (Number.isFinite(eqId) && eqId > 0) {
+          void focusEquipmentInSchematicPanel(eqId, eqCode);
+        }
+      });
+    });
+  } catch (e) {
+    console.error("loadDmsLivePanel", e);
+    root.innerHTML = `<p class="mock-hint">Falha ao carregar painel de telecomando DMS.</p>`;
+  }
+}
+
+async function loadIndLivePanel() {
+  const root = document.getElementById("ind-live-root");
+  if (!root) return;
+  root.innerHTML = `<p class="mock-hint">A calcular indicadores operacionais OMS / MWM / Rede…</p>`;
+  try {
+    const [woRes, teamsRes, details] = await Promise.all([
+      fetch("/api/work-orders", { headers: buildSessionHeaders() }),
+      fetch("/api/teams", { headers: buildSessionHeaders() }),
+      fetchAllSchematicDetailsForDashboard(),
+    ]);
+    const orders = woRes.ok ? await woRes.json() : [];
+    const teams = teamsRes.ok ? await teamsRes.json() : [];
+    const openOrders = orders.filter(
+      (o) => !["closed", "cancelled", "completed"].includes(String(o.status || "").toLowerCase())
+    );
+    const affectedClients = openOrders.reduce(
+      (acc, o) => acc + (Number(o.affected_customers_count) || 0),
+      0
+    );
+    const chiTotal = openOrders.reduce((acc, o) => {
+      const cli = Number(o.affected_customers_count) || 0;
+      const hrs = workOrderHoursOpen(o) || 1.0;
+      return acc + cli * hrs;
+    }, 0);
+    const activeTeams = teams.filter((t) => String(t.status || "").toLowerCase() === "active");
+    let holdCount = 0;
+    let abnormalCount = 0;
+    let tieCount = 0;
+    const seen = new Set();
+    details.forEach((d) => {
+      (d.nodes || []).forEach((n) => {
+        const k = n.equipment_id ? `eq:${n.equipment_id}` : `node:${n.id}`;
+        if (seen.has(k)) return;
+        seen.add(k);
+        const op = deriveClientNodeOperationalState(n);
+        if (op.has_hold_tag) holdCount += 1;
+        if (op.is_abnormal_state) abnormalCount += 1;
+        if (op.is_tie_switch) tieCount += 1;
+      });
+    });
+
+    root.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:12px;">
+        <div class="weather-card">
+          <div class="weather-card__label">Ordens OMS Abertas</div>
+          <div class="weather-card__value">${openOrders.length}</div>
+          <div class="mock-hint">Em curso / Despachadas</div>
+        </div>
+        <div class="weather-card">
+          <div class="weather-card__label">Clientes Afetados</div>
+          <div class="weather-card__value" style="color:#fcd34d;">${affectedClients}</div>
+          <div class="mock-hint">Soma decisória OMS</div>
+        </div>
+        <div class="weather-card">
+          <div class="weather-card__label">CHI Acumulado (Est.)</div>
+          <div class="weather-card__value" style="color:#fca5a5;">${Math.round(chiTotal)} cli·h</div>
+          <div class="mock-hint">Clientes × Horas Abertas</div>
+        </div>
+        <div class="weather-card">
+          <div class="weather-card__label">Equipes MWM Ativas</div>
+          <div class="weather-card__value" style="color:#86efac;">${activeTeams.length} / ${teams.length}</div>
+          <div class="mock-hint">Em turno operacional</div>
+        </div>
+        <div class="weather-card">
+          <div class="weather-card__label">Anomalias &amp; Bloqueios LOTO</div>
+          <div class="weather-card__value" style="color:#f87171;">${abnormalCount} anom · ${holdCount} LOTO</div>
+          <div class="mock-hint">${tieCount} fronteiras NA monitoradas</div>
+        </div>
+      </div>
+    `;
+  } catch (e) {
+    console.error("loadIndLivePanel", e);
+    root.innerHTML = `<p class="mock-hint">Falha ao calcular indicadores operacionais.</p>`;
+  }
+}
+
+async function loadSmtLivePanel() {
+  const root = document.getElementById("smt-live-root");
+  if (!root) return;
+  root.innerHTML = `<p class="mock-hint">A carregar leituras de telemetria Multi-Utility…</p>`;
+  try {
+    const details = await fetchAllSchematicDetailsForDashboard();
+    const edgeRows = [];
+    details.forEach((d) => {
+      const dom = resolveViewUtilityDomain(d.view);
+      const domInfo = resolveDomainTelemetryUnits(dom, d.view?.metadata);
+      const nodeMap = new Map((d.nodes || []).map((n) => [Number(n.id), n]));
+      (d.edges || []).forEach((e) => {
+        const nf = nodeMap.get(Number(e.from_node_id));
+        const nt = nodeMap.get(Number(e.to_node_id));
+        edgeRows.push({
+          domIcon: domInfo.icon,
+          domLabel: domInfo.domainLabel,
+          viewName: d.view?.name || "",
+          label: e.label || `${nf?.label || "?"} → ${nt?.label || "?"}`,
+          val1: `${formatSchematicPowerKw(e.active_power_kw)} ${domInfo.primaryUnit}`,
+          val2: `${formatSchematicPowerKw(e.reactive_power_kvar)} ${domInfo.secondaryUnit}`,
+          kind: e.edge_kind === "tie_open" ? "Fronteira NA (Reserva)" : "Alimentação Em Carga",
+        });
+      });
+    });
+    const trs = edgeRows
+      .map(
+        (r) => `<tr>
+          <td>${r.domIcon} ${escapeHtml(r.domLabel)}</td>
+          <td><strong>${escapeHtml(r.label)}</strong><br/><span class="mock-hint">${escapeHtml(
+          r.viewName
+        )}</span></td>
+          <td><code>${escapeHtml(r.val1)}</code></td>
+          <td><code>${escapeHtml(r.val2)}</code></td>
+          <td>${escapeHtml(r.kind)}</td>
+        </tr>`
+      )
+      .join("");
+    root.innerHTML = `
+      <div class="mock-hint" style="margin-bottom:8px;padding:6px 10px;border:1px solid rgba(56,189,248,0.3);border-radius:6px;background:rgba(15,23,42,0.5);">
+        🔌 <strong>Ponte de Contingência Legado Ativa:</strong> Extratores Smallworld GE (EO/Water/Gas/PNI), Oracle Spatial (<code>SDO_GEOMETRY</code>) e SCADA (DNP3/ICCP/IEC 61850) disponíveis em <code>POST /api/contingency/import-network</code> e <code>POST /api/scada/telemetry-event</code>.
+      </div>
+      <div class="mock-table-wrap">
+        <table class="mock-table">
+          <thead>
+            <tr>
+              <th>Setor</th>
+              <th>Trecho / Instalação</th>
+              <th>Grandeza Primária</th>
+              <th>Grandeza Secundária</th>
+              <th>Regime</th>
+            </tr>
+          </thead>
+          <tbody>${trs}</tbody>
+        </table>
+      </div>
+    `;
+  } catch (e) {
+    console.error("loadSmtLivePanel", e);
+    root.innerHTML = `<p class="mock-hint">Falha ao carregar telemetria SMT.</p>`;
+  }
+}
+
 async function loadAuditArchiveFromApi() {
   const tbody = document.getElementById("audit-archive-tbody");
+  const evTbody = document.getElementById("audit-events-tbody");
   if (!tbody) return;
   setAuditStatusMessage(i18nCache.UI_OP_STATUS_LOADING_AUDIT || "A carregar arquivo…", false);
   try {
-    const res = await fetch("/api/audit/operations-archive?limit=50", {
-      headers: buildSessionHeaders(),
-    });
+    const [res, evRes] = await Promise.all([
+      fetch("/api/audit/operations-archive?limit=50", { headers: buildSessionHeaders() }),
+      fetch("/api/events?limit=25", { headers: buildSessionHeaders() }),
+    ]);
     if (isForbiddenResponse(res)) throw new Error("forbidden_aud");
     if (!res.ok) throw new Error("bad response");
     const rows = await res.json();
@@ -4728,6 +5096,24 @@ async function loadAuditArchiveFromApi() {
         `;
         tbody.appendChild(tr);
       });
+    }
+    if (evTbody && evRes.ok) {
+      const evRows = await evRes.json();
+      evTbody.innerHTML = "";
+      if (!evRows.length) {
+        evTbody.innerHTML = `<tr><td colspan="4" class="mock-hint">Sem eventos registados em events.event.</td></tr>`;
+      } else {
+        evRows.forEach((ev) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${escapeHtml(formatTs(ev.occurred_at))}</td>
+            <td><code>${escapeHtml(ev.domain || "—")}</code></td>
+            <td><code>${escapeHtml(ev.event_type || "—")}</code></td>
+            <td>${escapeHtml(`${ev.aggregate_type || ""} #${ev.aggregate_id || ""}`)}</td>
+          `;
+          evTbody.appendChild(tr);
+        });
+      }
     }
     setAuditStatusMessage("", false);
   } catch (e) {

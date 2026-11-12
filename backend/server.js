@@ -20,6 +20,10 @@ const {
   buildDidacticLayout,
   validateAndComputeSwitchTransition,
 } = require('./lib/schematic/buildDidacticLayout');
+const {
+  normalizeExternalNetworkPayload,
+  validateScadaTelemetryEvent,
+} = require('./lib/import/importExternalNetwork');
 const { buildDependencyPath } = require('./lib/trace/buildDependencyPath');
 const { eventRowToMongoShape } = require('./lib/events/eventRowToMongoShape');
 
@@ -2245,17 +2249,37 @@ async function loadEquipmentRollupContext() {
      GROUP BY equipment_id`
   );
   const { rows: ordRows } = await pool.query(
-    `SELECT e.id AS equipment_id, COUNT(wo.id)::int AS cnt
+    `SELECT e.id AS equipment_id,
+            COUNT(wo.id)::int AS cnt,
+            COALESCE(array_agg(DISTINCT wo.order_code) FILTER (WHERE wo.order_code IS NOT NULL), '{}') AS order_codes,
+            COALESCE(array_agg(DISTINCT t.team_code) FILTER (WHERE t.team_code IS NOT NULL), '{}') AS team_codes
      FROM gis.equipment e
      JOIN operations.work_order wo
        ON wo.equipment_code = e.location_desc
       AND COALESCE(wo.status, '') NOT IN ('closed', 'cancelled', 'completed')
       AND COALESCE(wo.category, '') <> 'event'
+     LEFT JOIN operations.team t ON t.id = wo.assigned_team_id
      GROUP BY e.id`
   );
   const consMap = new Map(consRows.map((r) => [Number(r.equipment_id), Number(r.cnt)]));
   const ordMap = new Map(ordRows.map((r) => [Number(r.equipment_id), Number(r.cnt)]));
+  const ordMetaMap = new Map(
+    ordRows.map((r) => [
+      Number(r.equipment_id),
+      {
+        open_order_codes: Array.isArray(r.order_codes) ? r.order_codes : [],
+        assigned_team_codes: Array.isArray(r.team_codes) ? r.team_codes : [],
+      },
+    ])
+  );
   const rollupById = computeDownstreamRollup(eqRows, consMap, ordMap);
+  for (const [eqId, meta] of ordMetaMap.entries()) {
+    const existing = rollupById.get(eqId);
+    if (existing) {
+      existing.open_order_codes = meta.open_order_codes;
+      existing.assigned_team_codes = meta.assigned_team_codes;
+    }
+  }
   const stateById = new Map();
   for (const eq of eqRows) {
     stateById.set(Number(eq.id), classifyEquipmentOperationalState(eq));
@@ -2566,6 +2590,163 @@ app.patch('/api/schematic/views/:viewId/nodes/:nodeId', async (req, res) => {
     res.status(500).json({ error: 'Failed to update schematic node' });
   } finally {
     client.release();
+  }
+});
+
+/**
+ * Etapa 5 — Importador Cadastral de Contingência (GE Smallworld / Oracle Spatial / CIM -> TabGis).
+ * POST /api/contingency/import-network
+ * Suporta dry_run=true para validação e mapeamento sem escrita em BD.
+ */
+app.post('/api/contingency/import-network', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
+  const parsed = normalizeExternalNetworkPayload(req.body);
+  if (!parsed.ok) {
+    return res.status(parsed.status || 400).json({ error: parsed.error });
+  }
+  const dryRun = Boolean(req.body && req.body.dry_run === true);
+  if (dryRun) {
+    return res.json({
+      ok: true,
+      dry_run: true,
+      ...parsed,
+    });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const codeToId = new Map();
+    for (const eq of parsed.equipments) {
+      const { rows } = await client.query(
+        `INSERT INTO gis.equipment (
+           location_desc, status_0, status_1, status_2, status_3,
+           normal_status_0, normal_status_1, normal_status_2, normal_status_3,
+           monitoring_status_id, utility_domain, geom
+         )
+         VALUES (
+           $1, 1, $2, $3, $4,
+           1, $5, $6, $7,
+           $8, $9,
+           CASE WHEN $10::double precision IS NOT NULL AND $11::double precision IS NOT NULL
+                THEN ST_SetSRID(ST_MakePoint($11, $10), 4326)
+                ELSE NULL END
+         )
+         ON CONFLICT DO NOTHING
+         RETURNING id, location_desc`,
+        [
+          eq.code,
+          eq.status_1,
+          eq.status_2,
+          eq.status_3,
+          eq.normal_status_1,
+          eq.normal_status_2,
+          eq.normal_status_3,
+          eq.monitoring_status_id,
+          eq.utility_domain,
+          eq.lat,
+          eq.lng,
+        ]
+      );
+      if (rows[0]) {
+        codeToId.set(eq.code, Number(rows[0].id));
+      } else {
+        const { rows: existing } = await client.query(
+          `SELECT id FROM gis.equipment WHERE location_desc = $1 LIMIT 1`,
+          [eq.code]
+        );
+        if (existing[0]) codeToId.set(eq.code, Number(existing[0].id));
+      }
+    }
+    for (const eq of parsed.equipments) {
+      if (eq.parent_code && codeToId.has(eq.code) && codeToId.has(eq.parent_code)) {
+        await client.query(
+          `UPDATE gis.equipment SET parent_equipment_id = $1 WHERE id = $2`,
+          [codeToId.get(eq.parent_code), codeToId.get(eq.code)]
+        );
+      }
+    }
+    await client.query('COMMIT');
+    await emitWithRequest(req, {
+      domain: 'gis',
+      eventType: 'contingency.network.imported',
+      aggregateType: 'gis.contingency_import',
+      aggregateId: parsed.source_system,
+      payload: {
+        source_system: parsed.source_system,
+        utility_domain: parsed.utility_domain,
+        equipments_count: parsed.stats.equipments_count,
+        spans_count: parsed.stats.spans_count,
+      },
+      actorType: 'api',
+    });
+    res.status(201).json({
+      ok: true,
+      dry_run: false,
+      imported_equipments: codeToId.size,
+      ...parsed,
+    });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('POST /api/contingency/import-network', error);
+    res.status(500).json({ error: 'Failed to import external network payload' });
+  } finally {
+    client.release();
+  }
+});
+
+/**
+ * Etapa 5 — Adaptador de Telemetria SCADA / ICCP / DNP3 / IEC 61850.
+ * POST /api/scada/telemetry-event
+ */
+app.post('/api/scada/telemetry-event', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.dms'))) return;
+  const parsed = validateScadaTelemetryEvent(req.body);
+  if (!parsed.ok) {
+    return res.status(parsed.status || 400).json({ error: parsed.error });
+  }
+  const ev = parsed.event;
+  try {
+    let equipmentId = ev.equipment_id;
+    if (!equipmentId && ev.equipment_code) {
+      const { rows } = await pool.query(
+        `SELECT id FROM gis.equipment WHERE location_desc = $1 LIMIT 1`,
+        [ev.equipment_code]
+      );
+      if (rows[0]) equipmentId = Number(rows[0].id);
+    }
+    if (equipmentId) {
+      const sets = [];
+      const vals = [];
+      for (const col of ['status_1', 'status_2', 'status_3', 'monitoring_status_id']) {
+        if (ev[col] != null) {
+          vals.push(ev[col]);
+          sets.push(`${col} = $${vals.length}`);
+        }
+      }
+      if (sets.length) {
+        vals.push(equipmentId);
+        await pool.query(
+          `UPDATE gis.equipment SET ${sets.join(', ')} WHERE id = $${vals.length}`,
+          vals
+        );
+      }
+    }
+    await emitWithRequest(req, {
+      domain: 'scada',
+      eventType: `scada.telemetry.${ev.event_kind.toLowerCase()}`,
+      aggregateType: 'gis.equipment',
+      aggregateId: String(equipmentId || ev.equipment_code),
+      payload: ev,
+      actorType: 'system',
+    });
+    res.status(201).json({
+      ok: true,
+      equipment_id: equipmentId,
+      telemetry: ev,
+    });
+  } catch (error) {
+    console.error('POST /api/scada/telemetry-event', error);
+    res.status(500).json({ error: 'Failed to process SCADA telemetry event' });
   }
 });
 

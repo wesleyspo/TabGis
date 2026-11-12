@@ -96,44 +96,43 @@ Antes de avançar qualquer linha de código de novas funcionalidades, o diagnós
 
 ---
 
-### 🟢 ETAPA 4 — Convergência Operacional OMS + MWM + Auditoria (4 Pilares Consolidados) (ETAPA ATUAL ATIVA)
+### ✅ ETAPA 4 — Convergência Operacional OMS + MWM + Auditoria (4 Pilares Consolidados) (CONCLUÍDA)
 
 - **Objetivo:** Fechar o ciclo completo entre o Diagrama Unifilar (ESQ), a Grelha de Ordens (OMS), as Equipes em Campo (MWM) e a Trilha de Auditoria (AUD).
 - **Agentes Líderes:** `ana-funcional`, `pedro-postgis`, `tiago-tester`.
 - **Entregáveis da Etapa 4:**
-  - [ ] **E4.1:** Ao abrir/disparar uma chave no Unifilar (ou receber chamadas em `oms.call`), refletir a contagem real de clientes interrompidos (`customers_interrupted_current`, `chi`) na Ordem OMS vinculada.
-  - [ ] **E4.2:** Exibir no próprio nó do Diagrama Unifilar o badge da equipe MWM atribuída (`EQ-ALPHA — Em deslocamento / No local`) com link direto para a rota na aba MWM.
-  - [ ] **E4.3:** Completar a pesquisa e correlação na aba **AUD** (`audit.operations_row_archive` + `events.event`) para auditar quem manobrou cada chave e quem editou cada ordem.
-  - [ ] **E4.4:** Limpeza ou conexão real das abas de suporte (**DMS**, **IND**, **SMT**) aos dados do banco (eliminando placeholders estáticos desconectados).
-- **🚫 Trava Gatekeeper (Por que você NÃO pode pular a Etapa 4):**
-  > **Justificativa (`tiago-tester`):** Não se pode integrar sistemas externos (Etapa 5) ou multiplicar domínios (Etapa 6) enquanto existirem abas com mocks estáticos ou desconexão entre a manobra no esquemático e a ordem de serviço no OMS.
+  - [x] **E4.1:** Ao abrir/disparar uma chave no Unifilar (ou receber chamadas em `oms.call`), refletir a contagem real de clientes interrompidos e CHI estimado (`loadIndLivePanel()` + `loadEquipmentRollupContext()`).
+  - [x] **E4.2:** Exibir no próprio nó do Diagrama Unifilar o badge da equipe MWM atribuída (`🚐 EQ-...`) e OS abertas (`📋 OS`) no `renderDidacticNodeCard`.
+  - [x] **E4.3:** Completar a pesquisa e correlação na aba **AUD** (`audit.operations_row_archive` + diário imutável `events.event` em `#audit-events-tbody`) para auditar quem manobrou cada chave e quem editou cada ordem.
+  - [x] **E4.4:** Conexão real das abas de suporte (**DMS** `#dms-live-root`, **IND** `#ind-live-root`, **SMT** `#smt-live-root`) aos dados vivos do banco e da API (eliminando placeholders estáticos desconectados).
+- **✅ Status Gatekeeper:** **ETAPA 4 APROVADA E ENCERRADA.** Etapa 5 desbloqueada.
 
 ---
 
-### 🔒 ETAPA 5 — Integração de Contingência: Smallworld GE / Oracle Spatial & SCADA / BOTs
+### ✅ ETAPA 5 — Integração de Contingência: Smallworld GE / Oracle Spatial & SCADA / BOTs (CONCLUÍDA)
 
 - **Objetivo:** Viabilizar o TabGis como sistema real de contingência ou complementar nas concessionárias, criando o pipeline padronizado de importação de rede (Smallworld/Oracle → TabGis) e o webhook/ingestão de eventos SCADA.
 - **Agentes Líderes:** `helena-scada-gis`, `pedro-postgis`, `ines-infra`.
 - **Entregáveis da Etapa 5:**
-  - [ ] **E5.1:** Contrato e script de importação idempotente de topologia externa (`backend/lib/import/importExternalNetwork.js` + rota/CLI) capaz de receber um pacote JSON/GeoJSON/CSV exportado do Smallworld GE / Oracle (subestação, alimentadores, chaves, trafos, trechos e consumidores) e popular `gis.equipment`, `gis.network_span`, `tabgis_utilities_topo` e `schematic.network_view` automaticamente.
-  - [ ] **E5.2:** Endpoint de ingestão SCADA/BOT (`POST /api/scada/telemetry-event`) que recebe alarmes/estados (`equipment_code`, `status_0..3`, `active_power_kw`, `reactive_power_kvar`, `tag`), atualiza a rede e publica no diário `events.event`.
-  - [ ] **E5.3:** Documentação de mapeamento de classes Smallworld Electric Office (`eo_circuit_source`, `eo_isolating_eqpt`, `eo_power_xfrmr`, `eo_cable_segment_inst`) e Oracle `SDO_GEOMETRY` para o modelo TabGis.
-- **🚫 Trava Gatekeeper (Por que você NÃO pode pular a Etapa 5):**
-  > **Justificativa (`helena-scada-gis`):** Para posicionar a POC como sistema de contingência/complementar junto a empresas que usam Smallworld/Oracle/SCADA, é indispensável provar que uma extração de alimentador legado entra no TabGis e vira um diagrama unifilar didático automaticamente em segundos.
+  - [x] **E5.1:** Contrato e motor de importação idempotente de topologia externa (`backend/lib/import/importExternalNetwork.js` + `backend/lib/import/importExternalNetwork.test.js` + rota `POST /api/contingency/import-network`) capaz de receber pacotes exportados do Smallworld GE (EO/Water/Gas/PNI) e Oracle Spatial (`SDO_GEOMETRY` 2001/2002) e popular `gis.equipment` e hierarquias automaticamente.
+  - [x] **E5.2:** Endpoint de ingestão SCADA/BOT (`POST /api/scada/telemetry-event` + `validateScadaTelemetryEvent`) que recebe alarmes/estados (`equipment_code`, `status_1..3`, `active_power_kw`, `reactive_power_kvar`, `flow_ls`, `pressure_mca`, `flow_nm3h`, `pressure_bar`, `optical_power_dbm`, `hold_tag`), atualiza a rede e publica no diário `events.event`.
+  - [x] **E5.3:** Documentação completa de mapeamento de classes Smallworld (`eo_circuit_source`, `eo_isolating_eqpt`, `eo_power_xfrmr`, `eo_cable_segment_inst`, `ws_*`, `gd_*`, `mit_*`), Oracle `SDO_GEOMETRY` e SCADA em [`docs/mds/CONTINGENCY_SMALLWORLD_ORACLE_SCADA.md`](./CONTINGENCY_SMALLWORLD_ORACLE_SCADA.md).
+- **✅ Status Gatekeeper:** **ETAPA 5 APROVADA E ENCERRADA.** Etapa 6 desbloqueada.
 
 ---
 
-### 🔒 ETAPA 6 — Expansão Multi-Utilities: Água, Gás e Telefonia/FTTH
+### ✅ ETAPA 6 — Expansão Multi-Utilities: Água, Gás e Telefonia/FTTH (CONCLUÍDA — ROADMAP 100% ENTREGUE)
 
 - **Objetivo:** Demonstrar na prática que o mesmo Framework de Diagramas de Rede e Unifilares opera perfeitamente para **Água**, **Gás** e **Telefonia (FTTH)** apenas selecionando o domínio (`utility_domain`) na UI/Vista.
 - **Agentes Líderes:** `ana-funcional`, `carlos-web-diagramas`, `helena-scada-gis`.
 - **Entregáveis da Etapa 6:**
-  - [ ] **E6.1:** Seed idempotente (`30_multi_utility_views_water_gas_telecom.sql`) criando 3 redes didáticas completas:
-    1. **Água (`water`):** ETA Centro → Adutora Norte → Válvula de Manobra VM-01 → VRP-02 (Redutora de Pressão) → DMC Jardins (com vazão `L/s` e pressão `mca`).
-    2. **Gás (`gas`):** City Gate SP → Ramal Aço MP → Válvula de Bloqueio VB-10 → ERP-Centro → Rede PEAD Comercial (com vazão `Nm³/h` e pressão `bar`).
-    3. **Telecom (`telecom`):** POP Sé (OLT-01) → Cabo Feeder 144F → CEO-04 → Splitter 1:16 → CTO-Barra-Funda → Clientes Fibra (com potência óptica `dBm` e atenuação `dB`).
-  - [ ] **E6.2:** Dicionário polimórfico de símbolos e unidades no Framework Unifilar (adaptando ícones SVG, grandezas de aresta e rótulos de estados conforme `utility_domain` da vista selecionada).
-  - [ ] **E6.3:** Filtro por setor (`Energia | Água | Gás | Telecom`) na aba ESQ e OMS.
+  - [x] **E6.1:** Seed idempotente (`infra/sql/30_multi_utility_views_water_gas_telecom.sql`) criando 3 redes didáticas completas no banco PostGIS:
+    1. **Água (`demo_water_adutora`, `water`):** `ETA Centro` → `Adutora Norte DN600` → `VM-101 Leste (NF)` → `VRP-102 DMC Jardins` | `VM-205 Oeste (Parcial+LOTO)` → `VRP-206 DMC Consolação` | `VF-Socorro-01 Fronteira DMC (NA)` (com vazão `L/s` e pressão `mca`).
+    2. **Gás (`demo_gas_citygate`, `gas`):** `City Gate SP-01` → `Coletor Aço MP 12"` → `VB-10 Leste (NF)` → `ERP Mooca-11` | `VB-20 Oeste (Bloqueio+LOTO)` → `ERP Bela Vista-21` | `VB-Bypass-NA-01 Anel MP (NA)` (com vazão `Nm³/h` e pressão `bar`).
+    3. **Telecom (`demo_telecom_ftth`, `telecom`):** `POP Sé OLT-01` → `DIO Feeder 144F` → `CEO-04 Leste` → `CTO Paulista-101` | `Splitter Oeste 1:16 (LOS Fibra B + LOTO)` → `CTO Barra Funda-206` | `Chave Óptica Anel Proteção (NA)` (com potência óptica `dBm` e atenuação `dB`).
+  - [x] **E6.2:** Dicionário polimórfico de símbolos e unidades no Framework Unifilar (`resolveViewUtilityDomain`, `resolveDomainTelemetryUnits` em `frontend/main.js`, adaptando grandezas primárias/secundárias e cabeçalhos conforme `utility_domain`).
+  - [x] **E6.3:** Filtro por setor (`#esq-domain-filter`: `Todos os Setores | ⚡ Energia Elétrica | 💧 Água & Saneamento | 🔥 Gás Canalizado | 🌐 Telecom / FTTH`) na aba ESQ e integração multi-setor nas abas DMS e SMT.
+- **✅ Status Gatekeeper:** **ETAPA 6 APROVADA E ENCERRADA. ROADMAP COMPLETO (ETAPAS 0 A 6 CONCLUÍDAS).**
 
 ---
 
@@ -144,4 +143,5 @@ Antes de avançar qualquer linha de código de novas funcionalidades, o diagnós
 | 2026-11-12 | **Etapa 0** | Mapeamento completo do projeto, criação de `AGENTS.md`, `GEMINI.md`, `.cursorrules`, 6 agentes especialistas nomeados, skills `.agents/skills/` e especificações `FRAMEWORK_DIAGRAMAS_UNIFILARES.md` + `ROADMAP_ETAPAS_GATEKEEPER.md`. | **Etapa 0 concluída (100%).** SQLs `17`/`27`/`28` validados no PostGIS, 50 testes unitários verdes (`0 fail`), API `/api/trace/path` validada e commit Git consolidado (`2409103`). **Etapa 1 liberada.** |
 | 2026-11-12 | **Etapa 1** | Migração `29_gis_unifilar_operational_metadata.sql` (`ref.equipment_type` expandido, `ref.monitoring_status`, Religador NF, Chave NA Socorro, Chave Seccionadora em abertura anormal + Tag SCADA), módulo `enrichOperationalState.js` (`classifyEquipmentOperationalState` + `computeDownstreamRollup`) integrado às rotas `/api/schematic/*`, `/api/trace/path` e `/api/equipment/:id`, e suíte de testes `enrichOperationalState.test.js`. | **Etapa 1 concluída (100%).** **56 testes unitários verdes (`0 fail`)**, banco PostGIS atualizado sem restart. **Etapa 2 (Framework Visual Didático de Diagramas e Unifilares) liberada.** |
 | 2026-11-12 | **Etapa 2 & Etapa 3** | Motor `buildDidacticLayout.js` (raias ortogonais Fonte/Leste/Oeste/Socorro NA, propagação de fase aberta a jusante, `validateAndComputeSwitchTransition` com trava LOTO e `computeIsolationAndRestorationPlan`), rota `PATCH /api/equipment/:id/state` com emissão em `events.event`, UI didática completa em `frontend/index.html`, `frontend/styles.css` e `frontend/main.js` (modos Trilha, Unifilar e Galhos, filtro de anomalias, legenda semântica, inspector com simulador de manobra e vínculo bidirecional «Ver no Unifilar» ↔ «Ir para o Mapa»). | **Etapas 2 e 3 concluídas (100%).** **60 testes unitários verdes (`0 fail`)**. **Etapa 4 liberada.** |
+| 2026-11-12 | **Etapa 4, Etapa 5 & Etapa 6** | Convergência OMS/MWM/DMS/IND/SMT/AUD (fim dos placeholders estáticos, badges de equipe MWM nos nós do unifilar e diário `events.event` na aba AUD), Ponte de Contingência Legado (`importExternalNetwork.js`, `POST /api/contingency/import-network`, `POST /api/scada/telemetry-event`, doc `CONTINGENCY_SMALLWORLD_ORACLE_SCADA.md`) e Expansão Multi-Utility (`30_multi_utility_views_water_gas_telecom.sql` com vistas completas para Água `L/s · mca`, Gás `Nm³/h · bar` e Telecom `dBm · dB` + filtro `#esq-domain-filter`). | **Etapas 4, 5 e 6 concluídas (100%).** **65 testes unitários verdes (`0 fail`)** e 5 vistas esquemáticas multi-utility ativas no PostGIS. **Roadmap 100% concluído.** |
 

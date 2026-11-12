@@ -572,28 +572,42 @@
               </section>
 
               <section class="operacao-panel" data-panel="dms" role="tabpanel">
-                <h4 class="mock-section-title" data-i18n="UI_OP_DMS_TITLE">Telecomando</h4>
-                <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">Comando remoto de dispositivos e pontos de rede em fase de integração. Eliminaciones em dados operacionais exigem registo prévio no arquivo de auditoria.</p>
-                <div class="mock-placeholder" data-i18n="UI_OP_DMS_PLACEHOLDER">Sem dispositivos seleccionados. A listagem de activos ligará a este painel.</div>
+                <h4 class="mock-section-title" data-i18n="UI_OP_DMS_TITLE">Telecomando & Supervisão SCADA (DMS)</h4>
+                <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">Painel integrado de chaves telemedidas, travas de segurança LOTO/Hold Tag e estado de fronteiras NA/NF sincronizado com o Unifilar Didático (ESQ).</p>
+                <div id="dms-live-root" class="mock-table-wrap">
+                  <div class="mock-placeholder" data-i18n="UI_OP_DMS_PLACEHOLDER">Abra esta guia para carregar dispositivos telemedidos e fronteiras de manobra.</div>
+                </div>
               </section>
 
               <section class="operacao-panel" data-panel="ind" role="tabpanel">
-                <h4 class="mock-section-title" data-i18n="UI_OP_IND_TITLE">Indicadores</h4>
-                <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">KPIs operacionais e painéis de desempenho em fase de integração. Consulte Auditoria para trilhas de alterações críticas.</p>
-                <div class="mock-placeholder" data-i18n="UI_OP_IND_PLACEHOLDER">Indicadores agregados serão apresentados aqui quando a fonte de métricas estiver ligada.</div>
+                <h4 class="mock-section-title" data-i18n="UI_OP_IND_TITLE">Indicadores Operacionais (OMS / Multi-Utility)</h4>
+                <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">KPIs em tempo real consolidando Ordens OMS, Clientes Afetados, CHI estimado, Equipes MWM e Anomalias Topológicas na rede.</p>
+                <div id="ind-live-root">
+                  <div class="mock-placeholder" data-i18n="UI_OP_IND_PLACEHOLDER">Abra esta guia para calcular os indicadores operacionais ativos.</div>
+                </div>
               </section>
 
               <section class="operacao-panel" data-panel="smt" role="tabpanel">
-                <h4 class="mock-section-title" data-i18n="UI_OP_SMT_TITLE">Instalações e telemetria</h4>
-                <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">Leituras, alarmes e telemetria de campo em fase de integração com o modelo de activos.</p>
-                <div class="mock-placeholder" data-i18n="UI_OP_SMT_PLACEHOLDER">Nenhum alarme activo na vista actual. Os fluxos de telemetria serão listados aqui.</div>
+                <h4 class="mock-section-title" data-i18n="UI_OP_SMT_TITLE">Instalações, Telemetria & Contingência Legado (SMT)</h4>
+                <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">Fluxos e grandezas em tempo real por domínio (kW/kVAr, L/s e mca, Nm³/h e bar, dBm e dB) e status da ponte Smallworld GE / Oracle Spatial / SCADA.</p>
+                <div id="smt-live-root">
+                  <div class="mock-placeholder" data-i18n="UI_OP_SMT_PLACEHOLDER">Abra esta guia para listar grandezas de telemetria multi-utility.</div>
+                </div>
               </section>
 
               <section class="operacao-panel" data-panel="esq" role="tabpanel">
                 <h4 class="mock-section-title" data-i18n="UI_OP_ESQ_TITLE">Esquemático de rede e Unifilar Didático</h4>
-                <p class="mock-hint" data-i18n="UI_OP_ESQ_HINT">Framework didático de diagramas de rede: Unifilar em escada, Galhos Ortogonais (Leste/Oeste/Socorro NA) e Trilha de dependência (origem→destino), com estado por fase, bloqueio SCADA e vínculo geográfico bidirecional «Ir para o mapa» ↔ «Ver no Unifilar».</p>
+                <p class="mock-hint" data-i18n="UI_OP_ESQ_HINT">Framework didático de diagramas de rede Multi-Utility (Energia, Água, Gás e Telecom): Unifilar em escada, Galhos Ortogonais (Leste/Oeste/Socorro NA) e Trilha de dependência (origem→destino), com estado por fase/fluido, bloqueio SCADA e vínculo geográfico bidirecional «Ir para o mapa» ↔ «Ver no Unifilar».</p>
                 <p id="esq-panel-status" class="mock-hint mock-hint--status" hidden></p>
                 <div class="esq-toolbar mock-form-inline" style="margin-bottom: 8px; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <label for="esq-domain-filter" class="esq-label">Setor</label>
+                  <select id="esq-domain-filter" class="esq-select" aria-label="Filtrar por setor / utility_domain">
+                    <option value="all">Todos os Setores (Multi-Utility)</option>
+                    <option value="electricity">⚡ Energia Elétrica (MT/BT)</option>
+                    <option value="water">💧 Água &amp; Saneamento (ETA/DMC)</option>
+                    <option value="gas">🔥 Gás Canalizado (CityGate/ERP)</option>
+                    <option value="telecom">🌐 Telecom / FTTH (OLT/CTO)</option>
+                  </select>
                   <label for="esq-view-select" class="esq-label" data-i18n="UI_OP_ESQ_SELECT_VIEW">Vista esquemática</label>
                   <select id="esq-view-select" class="esq-select" disabled aria-label="Vista esquemática">
                   </select>
@@ -682,7 +696,22 @@
                     </tbody>
                   </table>
                 </div>
-                <p class="mock-hint" data-i18n="UI_OP_AUD_TIMELINE_HINT">Histórico de parâmetros, sessões e arquivo operacional completo estarão disponíveis neste módulo.</p>
+                <h5 class="mock-subtitle" style="margin-top: 14px;">Diário Imutável de Eventos Operacionais &amp; SCADA (<code>events.event</code>)</h5>
+                <div class="mock-table-wrap">
+                  <table class="mock-table">
+                    <thead>
+                      <tr>
+                        <th>Quando</th>
+                        <th>Domínio</th>
+                        <th>Tipo de Evento</th>
+                        <th>Agregado</th>
+                      </tr>
+                    </thead>
+                    <tbody id="audit-events-tbody">
+                    </tbody>
+                  </table>
+                </div>
+                <p class="mock-hint" data-i18n="UI_OP_AUD_TIMELINE_HINT">Histórico de parâmetros, manobras SCADA, importações de contingência e arquivo operacional unificados.</p>
               </section>
             </div>
           </div>

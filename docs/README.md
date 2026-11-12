@@ -21,6 +21,7 @@
 | [CONTEXT_STATE.md](./mds/CONTEXT_STATE.md) | Estado da stack, portas, SQL, frontend, API — **fonte operacional** |
 | [ROADMAP_ETAPAS_GATEKEEPER.md](./mds/ROADMAP_ETAPAS_GATEKEEPER.md) | **Plano Diretor em Etapas (Etapa 0 a 6)** com travas Gatekeeper (impede pulo de etapas) |
 | [FRAMEWORK_DIAGRAMAS_UNIFILARES.md](./mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md) | **Entregável Principal:** Especificação funcional e técnica do Framework Didático de Diagramas de Rede e Unifilares (Multi-Utilities + Contingência Smallworld/Oracle/SCADA) |
+| [CONTINGENCY_SMALLWORLD_ORACLE_SCADA.md](./mds/CONTINGENCY_SMALLWORLD_ORACLE_SCADA.md) | **Ponte Legado & SCADA (Etapa 5):** Mapeamento Smallworld GE (EO/Water/Gas/PNI), Oracle Spatial (`SDO_GEOMETRY`) e adaptador SCADA DNP3/ICCP/IEC 61850 |
 | [AI_CONTEXT_AND_AGENTS.md](./mds/AI_CONTEXT_AND_AGENTS.md) | Arquitetura de contexto otimizado para IA, os 6 agentes especialistas nomeados e protocolo de ambiente compartilhado |
 | [DEPLOY.md](./mds/DEPLOY.md) | Deploy Docker Compose, ordem de migrações |
 | [Escopo_Projeto_TabGis.md](./mds/Escopo_Projeto_TabGis.md) | Visão de produto e roadmap |
