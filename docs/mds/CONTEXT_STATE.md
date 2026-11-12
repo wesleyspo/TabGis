@@ -28,11 +28,16 @@
 | **Stack Docker** | Assumida operacional em `homeserver:8088` (`infra/docker-compose.yml`) |
 | **Trabalho local** | M5b (código + docs); L2 PATCH `/api/mwm/displacements/:id`; L4 PATCH `/api/teams/:id` (última posição); L1 decisão em `OPERATIONS_MWM.md` §6 |
 
-### Entregas recentes (sessão 2026-11-12 — Etapas 0 e 1 concluídas)
+### Entregas recentes (sessão 2026-11-12 — Etapas 0, 1, 2 e 3 concluídas)
 
 - **Governança IA & Agentes (`AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.agents/skills/`):** Contexto otimizado em 3 camadas, protocolo inviolável de ambiente compartilhado (proibido reiniciar servidor/banco sem validar uso e pedir permissão), 6 agentes especialistas nomeados (`ana-funcional`, `carlos-web-diagramas`, `pedro-postgis`, `ines-infra`, `tiago-tester`, `helena-scada-gis`) e trava Stage-Gatekeeper (`ROADMAP_ETAPAS_GATEKEEPER.md`).
 - **Especificação do Framework Unifilar (`FRAMEWORK_DIAGRAMAS_UNIFILARES.md`):** Documentação funcional e técnica completa do entregável principal (7 leis visuais didáticas, integração de contingência Smallworld GE / Oracle / SCADA e matriz multi-utilities Energia/Água/Gás/Telecom).
-- **Etapa 1 — Núcleo Conectivo GIS & Estados Operacionais (`29_gis_unifilar_operational_metadata.sql` + `enrichOperationalState.js`):** Catálogos `ref.equipment_type` (Religador, Disjuntor, Chave NF, Chave NA de Socorro, Fusível) e `ref.monitoring_status` (Tag de Bloqueio SCADA / LOTO); massa de rede enriquecida com Religador NF (`RL-Leste-201`), Chave NA de Socorro (`CH-NA-Socorro-01`) e Chave Anormalmente Aberta com Bloqueio SCADA (`CH-Oeste-305`); enriquecimento automático de `operational_state` e `downstream_rollup` em `/api/schematic/views/:id`, `/api/schematic/hierarchy`, `/api/trace/path` e `/api/equipment/:id`; **56 testes unitários verdes (`0 fail`)**.
+- **Etapa 1 — Núcleo Conectivo GIS & Estados Operacionais (`29_gis_unifilar_operational_metadata.sql` + `enrichOperationalState.js`):** Catálogos `ref.equipment_type` (Religador, Disjuntor, Chave NF, Chave NA de Socorro, Fusível) e `ref.monitoring_status` (Tag de Bloqueio SCADA / LOTO); massa de rede enriquecida com Religador NF (`RL-Leste-201`), Chave NA de Socorro (`CH-NA-Socorro-01`) e Chave Anormalmente Aberta com Bloqueio SCADA (`CH-Oeste-305`); enriquecimento automático de `operational_state` e `downstream_rollup` em `/api/schematic/views/:id`, `/api/schematic/hierarchy`, `/api/trace/path` e `/api/equipment/:id`.
+- **Etapa 2 (Entregável Principal) & Etapa 3 — Framework Didático de Diagramas de Rede e Unifilares + Simulador de Manobras/Isolamento (`buildDidacticLayout.js`, `frontend/main.js`, `frontend/styles.css`, `frontend/index.html`):**
+  - Três modos integrados na aba **ESQ**: **Trilha** (`trace`), **Unifilar em Escada** (`ladder`) e **Ramos / Galhos Ortogonais** (`branches` separando Fonte/SE, Ramal Leste, Ramal Oeste e Fronteira de Socorro NA).
+  - Selos operacionais didáticos (`NF · ENERGIZADO`, `NA · SOCORRO`, `⚠️ FORA DO NORMAL (B)`, `🔒 BLOQUEIO SCADA / LOTO`, `⚡ JUSANTE AFETADO`), pílulas de fase `A/B/C` (`F` fechada vs `A` aberta) e filtro rápido «Destacar anomalias / LOTO».
+  - **Regra de Ouro Bidirecional 2.0:** «Ir para o Mapa» em qualquer nó/hop do diagrama e botão «Ver no Unifilar» na ficha de equipamento da Ordem OMS, abrindo a guia ESQ e destacando o ativo no inspector.
+  - **Simulador de Manobras & Trava LOTO (`PATCH /api/equipment/:id/state` + `#esq-node-inspector`):** Permite abrir/fechar chaves, restaurar estado normal, aplicar/retirar Bloqueio SCADA (LOTO) com trava HTTP `409 HOLD_TAG_LOCKED` e Assistente de Isolamento & Socorro; **60 testes unitários verdes (`0 fail`)**.
 
 ### Entregas recentes (sessão 2026-09-05)
 

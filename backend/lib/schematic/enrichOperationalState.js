@@ -127,11 +127,17 @@ function classifyEquipmentOperationalState(eq) {
     stateKind === 'abnormal_closed_tie' ||
     stateKind === 'phase_imbalance';
 
+  const isFullyOpen =
+    openPhases.length === 3 ||
+    (s0 === 2 && openPhases.length === 0);
+
   return {
     state_kind: stateKind,
     badge_code: badgeCode,
     is_abnormal_state: isAbnormalState,
     is_tie_switch: isTieSwitch,
+    is_fully_open: isFullyOpen,
+    open_phases: openPhases,
     has_hold_tag: hasHoldTag,
     monitoring_status_id: monId,
     monitoring_code: monCode,

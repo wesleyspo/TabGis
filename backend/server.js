@@ -16,6 +16,10 @@ const {
   classifyEquipmentOperationalState,
   computeDownstreamRollup,
 } = require('./lib/schematic/enrichOperationalState');
+const {
+  buildDidacticLayout,
+  validateAndComputeSwitchTransition,
+} = require('./lib/schematic/buildDidacticLayout');
 const { buildDependencyPath } = require('./lib/trace/buildDependencyPath');
 const { eventRowToMongoShape } = require('./lib/events/eventRowToMongoShape');
 
@@ -1365,6 +1369,94 @@ app.get('/api/equipment/:id', async (req, res) => {
 });
 
 /**
+ * PATCH /api/equipment/:id/state — Etapa 3: Manobra operacional de chave/equipamento
+ * (Abrir / Fechar / Restaurar Normal / Alternar Hold Tag SCADA LOTO).
+ * Respeita trava de segurança Hold Tag (409 HOLD_TAG_LOCKED) e emite evento em events.event.
+ */
+app.patch('/api/equipment/:id/state', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.esq'))) return;
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isFinite(id) || id < 1) {
+    return res.status(400).json({ error: 'Invalid equipment id' });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT e.id, e.type_id, e.network_type_id, e.network_level_id,
+              e.status_0, e.status_1, e.status_2, e.status_3,
+              e.normal_status_0, e.normal_status_1, e.normal_status_2, e.normal_status_3,
+              e.monitoring_status_id, e.parent_equipment_id, e.location_desc,
+              et.code AS type_code, COALESCE(et.label_pt, et.label_en) AS type_label
+       FROM gis.equipment e
+       LEFT JOIN ref.equipment_type et ON et.id = e.type_id
+       WHERE e.id = $1
+       FOR UPDATE OF e`,
+      [id]
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Equipment not found' });
+    }
+    const currentEq = rows[0];
+    const transition = validateAndComputeSwitchTransition(currentEq, req.body);
+    if (!transition.ok) {
+      await client.query('ROLLBACK');
+      return res.status(transition.status || 400).json({
+        error: transition.error,
+        code: transition.code || 'INVALID_SWITCH_ACTION',
+      });
+    }
+    const ns = transition.nextState;
+    await client.query(
+      `UPDATE gis.equipment
+       SET status_0 = $2, status_1 = $3, status_2 = $4, status_3 = $5,
+           monitoring_status_id = $6
+       WHERE id = $1`,
+      [id, ns.status_0, ns.status_1, ns.status_2, ns.status_3, ns.monitoring_status_id]
+    );
+    await client.query('COMMIT');
+
+    const { rollupById } = await loadEquipmentRollupContext();
+    const rollup = rollupById.get(id) || null;
+
+    await emitWithRequest(req, {
+      domain: 'gis',
+      eventType: 'gis.equipment.state.switched',
+      aggregateType: 'gis.equipment',
+      aggregateId: String(id),
+      payload: {
+        equipment_id: id,
+        location_desc: currentEq.location_desc,
+        action: req.body?.action || null,
+        hold_tag: req.body?.hold_tag,
+        status_0: ns.status_0,
+        status_1: ns.status_1,
+        status_2: ns.status_2,
+        status_3: ns.status_3,
+        monitoring_status_id: ns.monitoring_status_id,
+        downstream_rollup: rollup,
+      },
+      actorType: 'api',
+    });
+
+    res.json({
+      ok: true,
+      equipment_id: id,
+      location_desc: currentEq.location_desc,
+      ...ns,
+      downstream_rollup: rollup,
+    });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('PATCH /api/equipment/:id/state', error);
+    res.status(500).json({ error: 'Failed to switch equipment state' });
+  } finally {
+    client.release();
+  }
+});
+
+/**
  * Lookup equipamento por código de negócio (location_desc = code).
  * GET /api/equipment?code=TR-1004
  */
@@ -2395,6 +2487,7 @@ app.get('/api/schematic/views/:id', async (req, res) => {
         downstream_rollup: eqId != null ? rollupById.get(eqId) || null : null,
       };
     });
+    const didacticLayout = buildDidacticLayout(enrichedNodes, edges);
     res.json({
       view: vrows[0],
       summary: {
@@ -2403,6 +2496,7 @@ app.get('/api/schematic/views/:id', async (req, res) => {
         hold_tags_count: holdTagsCount,
         tie_switches_count: tieSwitchesCount,
       },
+      didactic_layout: didacticLayout,
       nodes: enrichedNodes,
       edges,
     });

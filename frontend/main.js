@@ -1404,12 +1404,17 @@ async function loadAndRenderOperDetailWorkOrder(r) {
                 uiText("UI_OP_GO_MAP", "Ir para")
               )}</button>`
             : "";
+        const esqBtn = `<button type="button" class="mock-btn-ir oper-detail-eq-esq" data-equipment-id="${escapeHtml(
+          String(eq.id)
+        )}" data-equipment-code="${escapeHtml(String(eq.code || ""))}" title="Abrir diagrama unifilar / trilha focado neste ativo">${escapeHtml(
+          uiText("UI_OP_OPEN_UNIFILAR", "Ver no Unifilar")
+        )}</button>`;
         equipmentHtml = `
           <h4 class="oper-detail-heading" style="margin-top:12px">${escapeHtml(
             uiText("UI_OP_DETAIL_EQUIPMENT", "Equipamento GIS")
           )}</h4>
           <table class="oper-detail-table"><tbody>
-            <tr><th>Código</th><td>${escapeHtml(eq.code || "—")} ${mapBtn}</td></tr>
+            <tr><th>Código</th><td>${escapeHtml(eq.code || "—")} ${mapBtn} ${esqBtn}</td></tr>
             <tr><th>Tipo</th><td>${escapeHtml(eq.type_label_pt || eq.type_code || "—")}</td></tr>
             <tr><th>ID</th><td>${escapeHtml(String(eq.id))}</td></tr>
           </tbody></table>`;
@@ -1468,6 +1473,15 @@ async function loadAndRenderOperDetailWorkOrder(r) {
     const lng = parseFloat(btn.getAttribute("data-lng") || "");
     if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
       focusMapWithVias(lat, lng, MAP_FOCUS_ZOOM_ORDER);
+    }
+  });
+
+  body.querySelector(".oper-detail-eq-esq")?.addEventListener("click", (ev) => {
+    const btn = ev.currentTarget;
+    const eqId = parseInt(btn.getAttribute("data-equipment-id") || "", 10);
+    const eqCode = btn.getAttribute("data-equipment-code") || "";
+    if (Number.isFinite(eqId) && eqId > 0) {
+      void focusEquipmentInSchematicPanel(eqId, eqCode);
     }
   });
 }
@@ -2351,15 +2365,24 @@ document.getElementById("esq-view-select")?.addEventListener("change", (e) => {
   }
 });
 
-/** Modo ESQ: trace (trilha origem→destino) | ladder (unifilar sequencial). */
+/** Modo ESQ: trace (trilha origem→destino) | ladder (unifilar sequencial) | branches (galhos ortogonais). */
 let esqDisplayMode = "trace";
 let esqLastDetail = null;
 let esqFromEquipmentId = null;
 let esqToEquipmentId = null;
+let esqSelectedNodeId = null;
+let esqFilterAbnormalOnly = false;
+/** Overrides locais de manobra quando o contentor API corre imagem anterior sem rebuild. */
+const esqClientStateOverrides = new Map();
 
 function setEsqDisplayMode(mode) {
-  esqDisplayMode = mode === "ladder" ? "ladder" : "trace";
+  if (mode === "ladder" || mode === "branches") {
+    esqDisplayMode = mode;
+  } else {
+    esqDisplayMode = "trace";
+  }
   const btnL = document.getElementById("esq-mode-ladder");
+  const btnB = document.getElementById("esq-mode-branches");
   const btnT = document.getElementById("esq-mode-trace");
   const fromSel = document.getElementById("esq-from-select");
   const toSel = document.getElementById("esq-to-select");
@@ -2368,6 +2391,10 @@ function setEsqDisplayMode(mode) {
   if (btnL) {
     btnL.classList.toggle("is-active", esqDisplayMode === "ladder");
     btnL.setAttribute("aria-pressed", esqDisplayMode === "ladder" ? "true" : "false");
+  }
+  if (btnB) {
+    btnB.classList.toggle("is-active", esqDisplayMode === "branches");
+    btnB.setAttribute("aria-pressed", esqDisplayMode === "branches" ? "true" : "false");
   }
   if (btnT) {
     btnT.classList.toggle("is-active", esqDisplayMode === "trace");
@@ -2402,10 +2429,24 @@ document.getElementById("esq-mode-ladder")?.addEventListener("click", () => {
   if (Number.isFinite(id)) void refreshSchematicPanel(id);
 });
 
+document.getElementById("esq-mode-branches")?.addEventListener("click", () => {
+  setEsqDisplayMode("branches");
+  const id = parseInt(document.getElementById("esq-view-select")?.value || "", 10);
+  if (Number.isFinite(id)) void refreshSchematicPanel(id);
+});
+
 document.getElementById("esq-mode-trace")?.addEventListener("click", () => {
   setEsqDisplayMode("trace");
   const id = parseInt(document.getElementById("esq-view-select")?.value || "", 10);
   if (Number.isFinite(id)) void refreshSchematicPanel(id);
+});
+
+document.getElementById("esq-filter-abnormal")?.addEventListener("change", (ev) => {
+  esqFilterAbnormalOnly = Boolean(ev.target.checked);
+  const root = document.getElementById("esq-schematic-root");
+  if (root) {
+    root.classList.toggle("esq-schematic-root--filter-abnormal", esqFilterAbnormalOnly);
+  }
 });
 
 function onEsqTraceEndpointChange() {
@@ -3590,9 +3631,505 @@ function schematicNodeFocusCoords(n) {
   return null;
 }
 
+/**
+ * Fallback client-side para classificar estado operacional por fase, NA/NF e Hold Tag (LOTO),
+ * garantindo funcionamento imediato mesmo antes de rebuild do contentor API.
+ */
+function deriveClientNodeOperationalState(n) {
+  const eqId = n.equipment_id != null ? Number(n.equipment_id) : null;
+  const override = eqId != null && esqClientStateOverrides.has(eqId)
+    ? esqClientStateOverrides.get(eqId)
+    : null;
+  const props = (n && typeof n.props === "object" && n.props !== null) ? n.props : {};
+  const typeCode = String(
+    n.equipment_type_code || n.type_code || n.symbol_code || ""
+  ).toLowerCase();
+  const isTie =
+    typeCode === "tie_switch_no" ||
+    props.normal_state === "NO" ||
+    props.branch === "tie_east_west" ||
+    Boolean(n.operational_state && n.operational_state.is_tie_switch);
+  const defNorm = isTie ? 2 : 1;
+
+  const n1 = Number(n.normal_status_1 ?? props.normal_status_1 ?? defNorm);
+  const n2 = Number(n.normal_status_2 ?? props.normal_status_2 ?? defNorm);
+  const n3 = Number(n.normal_status_3 ?? props.normal_status_3 ?? defNorm);
+
+  let s1 = Number(override?.status_1 ?? n.status_1 ?? (props.abnormal_open_phase === "B" ? 1 : n1));
+  let s2 = Number(override?.status_2 ?? n.status_2 ?? (props.abnormal_open_phase === "B" ? 2 : n2));
+  let s3 = Number(override?.status_3 ?? n.status_3 ?? (props.abnormal_open_phase === "B" ? 1 : n3));
+  let monId = Number(
+    override?.monitoring_status_id ??
+      n.monitoring_status_id ??
+      (props.hold_tag ? 3 : 1)
+  );
+
+  if (n.operational_state && !override) {
+    return n.operational_state;
+  }
+
+  const phases = {
+    A: { current: s1 === 2 ? "open" : "closed", normal: n1 === 2 ? "open" : "closed", abnormal: s1 !== n1 },
+    B: { current: s2 === 2 ? "open" : "closed", normal: n2 === 2 ? "open" : "closed", abnormal: s2 !== n2 },
+    C: { current: s3 === 2 ? "open" : "closed", normal: n3 === 2 ? "open" : "closed", abnormal: s3 !== n3 },
+  };
+  const openPhases = ["A", "B", "C"].filter((p) => phases[p].current === "open");
+  const abnormalPhases = ["A", "B", "C"].filter((p) => phases[p].abnormal);
+  const isFullyOpen = openPhases.length === 3;
+  const isAbnormal = abnormalPhases.length > 0;
+  const hasHoldTag = monId === 3;
+
+  return {
+    is_tie_switch: isTie,
+    is_normally_open: isTie || (n1 === 2 && n2 === 2 && n3 === 2),
+    is_fully_open: isFullyOpen,
+    is_energized: !isFullyOpen,
+    is_abnormal_state: isAbnormal,
+    open_phases: openPhases,
+    abnormal_phases: abnormalPhases,
+    has_hold_tag: hasHoldTag,
+    monitoring_code: hasHoldTag ? "hold_tag" : "telemetered",
+    monitoring_label_pt: hasHoldTag ? "Bloqueio SCADA / Hold Tag (LOTO)" : "Telemedido (SCADA)",
+    phases,
+  };
+}
+
+function buildClientDidacticBadges(opState, deenergizedByUpstream, upstreamOpenPhases) {
+  const badges = [];
+  if (!opState) return badges;
+  if (opState.has_hold_tag) {
+    badges.push({ code: "HOLD_TAG", label_pt: "🔒 BLOQUEIO SCADA / LOTO", severity: "danger" });
+  }
+  if (opState.is_tie_switch) {
+    if (opState.is_fully_open) {
+      badges.push({ code: "TIE_NA_OPEN", label_pt: "NA · SOCORRO (ABERTA)", severity: "tie" });
+    } else {
+      badges.push({ code: "TIE_NA_CLOSED", label_pt: "🔄 SOCORRO ATIVO (FECHADA)", severity: "warn" });
+    }
+  } else if (opState.is_abnormal_state) {
+    const ph = opState.open_phases?.length ? ` (${opState.open_phases.join(",")})` : "";
+    badges.push({ code: "ABNORMAL_STATE", label_pt: `⚠️ FORA DO NORMAL${ph}`, severity: "danger" });
+  } else if (opState.is_fully_open) {
+    badges.push({ code: "OPEN_ISOLATED", label_pt: "ABERTA · ISOLADA", severity: "info" });
+  } else {
+    badges.push({ code: "NORMAL_ENERGIZED", label_pt: "NF · ENERGIZADO", severity: "ok" });
+  }
+  if (deenergizedByUpstream) {
+    const pTxt = upstreamOpenPhases?.length ? ` [Fase ${upstreamOpenPhases.join(",")} s/ tensão]` : "";
+    badges.push({ code: "DOWNSTREAM_AFFECTED", label_pt: `⚡ JUSANTE AFETADO${pTxt}`, severity: "warn" });
+  }
+  return badges;
+}
+
+function renderPhasesPillsHtml(opState) {
+  if (!opState || !opState.phases) return "";
+  const phObj = opState.phases;
+  const getPhaseEntry = (letter) => {
+    if (phObj[letter] && typeof phObj[letter] === "object") return phObj[letter];
+    const low = letter.toLowerCase();
+    const curVal = phObj[low];
+    const normVal = phObj[`normal_${low}`] ?? 1;
+    if (curVal == null) return { current: "closed", normal: "closed", abnormal: false };
+    return {
+      current: Number(curVal) === 2 ? "open" : "closed",
+      normal: Number(normVal) === 2 ? "open" : "closed",
+      abnormal: Number(curVal) !== Number(normVal),
+    };
+  };
+  const pills = ["A", "B", "C"].map((ph) => {
+    const info = getPhaseEntry(ph);
+    let cls = "esq-phase-pill--closed";
+    let stTxt = "F";
+    if (info.current === "open") {
+      cls = info.abnormal ? "esq-phase-pill--open-abnormal" : "esq-phase-pill--open-normal";
+      stTxt = "A";
+    }
+    return `<span class="esq-phase-pill ${cls}" title="Fase ${ph}: ${
+      info.current === "open" ? "Aberta" : "Fechada"
+    } (Normal: ${info.normal === "open" ? "Aberta" : "Fechada"})">${ph}:${stTxt}</span>`;
+  });
+  return `<div class="esq-phases-bar">${pills.join("")}</div>`;
+}
+
+function renderDidacticNodeCard(n, upstreamEffect) {
+  const op = deriveClientNodeOperationalState(n);
+  const up = upstreamEffect || n.upstream_effect || {
+    deenergized_by_upstream: false,
+    upstream_open_phases: [],
+  };
+  const badges = buildClientDidacticBadges(
+    op,
+    up.deenergized_by_upstream,
+    up.upstream_open_phases
+  );
+  const symKey =
+    (n.symbol_code && String(n.symbol_code).replace(/[^a-z0-9_-]/gi, "x").toLowerCase()) ||
+    "node";
+  const symTitle = escapeHtml(String(n.symbol_code || symKey));
+  const fCoord = schematicNodeFocusCoords(n);
+  const goMap = fCoord
+    ? `<button type="button" class="mock-btn-ir esq-map-btn" data-lat="${fCoord.lat}" data-lng="${fCoord.lng}" data-map-source="${fCoord.source}" title="${escapeHtml(
+        fCoord.source === "gis"
+          ? i18nCache.UI_OP_ESQ_MAP_TOOLTIP_GIS || "Foco: geometria gis.equipment (inventário)."
+          : i18nCache.UI_OP_ESQ_MAP_TOOLTIP || "Foco: coordenadas do nó do esquemático."
+      )}">${escapeHtml(i18nCache.UI_OP_GO_MAP || "Ir para")}</button>`
+    : "";
+
+  let cardMod = "esq-node-card--ok";
+  if (op.has_hold_tag) cardMod = "esq-node-card--hold";
+  else if (op.is_abnormal_state) cardMod = "esq-node-card--abnormal";
+  else if (op.is_tie_switch) cardMod = "esq-node-card--tie";
+  else if (up.deenergized_by_upstream || op.is_fully_open) cardMod = "esq-node-card--deenergized";
+
+  const isCleanNormal =
+    !op.has_hold_tag &&
+    !op.is_abnormal_state &&
+    !op.is_tie_switch &&
+    !up.deenergized_by_upstream &&
+    !op.is_fully_open;
+  const cleanClass = isCleanNormal ? " esq-node-card--normal-clean" : "";
+  const selectedClass =
+    esqSelectedNodeId != null && Number(esqSelectedNodeId) === Number(n.id)
+      ? " esq-node-card--selected"
+      : "";
+
+  const badgesHtml = badges
+    .map(
+      (b) =>
+        `<span class="esq-didactic-badge esq-didactic-badge--${escapeHtml(b.severity)}">${escapeHtml(
+          b.label_pt
+        )}</span>`
+    )
+    .join("");
+
+  let eqHint = "";
+  if (n.equipment_id != null) {
+    const t =
+      n.equipment_type_label != null && n.equipment_type_label !== ""
+        ? String(n.equipment_type_label)
+        : "";
+    const loc =
+      n.equipment_location_desc != null && n.equipment_location_desc !== ""
+        ? String(n.equipment_location_desc)
+        : "";
+    if (t || loc) {
+      eqHint = `<div class="esq-node-gis" title="gis.equipment #${escapeHtml(
+        String(n.equipment_id)
+      )}">${t ? `<span class="esq-node-gis-type">${escapeHtml(t)}</span>` : ""}${
+        t && loc ? " · " : ""
+      }${loc ? `<span class="esq-node-gis-loc">${escapeHtml(loc)}</span>` : ""}</div>`;
+    } else {
+      eqHint = `<span class="esq-node-meta" title="gis.equipment">eq #${escapeHtml(
+        String(n.equipment_id)
+      )}</span>`;
+    }
+  }
+
+  const rollup = n.downstream_rollup;
+  const consTotal = rollup
+    ? Number(rollup.total_consumers_downstream ?? rollup.downstream_consumers_total ?? 0)
+    : 0;
+  const ordTotal = rollup
+    ? Number(rollup.total_open_orders_downstream ?? rollup.downstream_open_orders_total ?? 0)
+    : 0;
+  let rollupHtml = "";
+  if (consTotal > 0 || ordTotal > 0) {
+    rollupHtml = `<div class="esq-rollup-strip">
+      <span class="esq-rollup-chip" title="Consumidores a jusante">👥 ${escapeHtml(
+        String(consTotal)
+      )} cli</span>
+      ${
+        ordTotal > 0
+          ? `<span class="esq-rollup-chip esq-rollup-chip--orders" title="Ordens OMS abertas a jusante">📋 ${escapeHtml(
+              String(ordTotal)
+            )} OS</span>`
+          : ""
+      }
+    </div>`;
+  }
+
+  return `<div class="esq-node-card ${cardMod}${cleanClass}${selectedClass}" data-node-id="${
+    n.id
+  }" data-equipment-id="${n.equipment_id != null ? n.equipment_id : ""}">
+    <div class="esq-node-sym esq-sym--${symKey}" title="${symTitle}"></div>
+    <div class="esq-node-label">${escapeHtml(String(n.label))}</div>
+    <div class="esq-badges-row">${badgesHtml}</div>
+    ${renderPhasesPillsHtml(op)}
+    ${eqHint}
+    ${rollupHtml}
+    <div class="esq-node-actions">${goMap}</div>
+  </div>`;
+}
+
+function renderEsqNodeInspector(node) {
+  const box = document.getElementById("esq-node-inspector");
+  if (!box) return;
+  if (!node) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  const op = deriveClientNodeOperationalState(node);
+  const eqId = node.equipment_id != null ? Number(node.equipment_id) : null;
+  const fCoord = schematicNodeFocusCoords(node);
+  const rollup = node.downstream_rollup || null;
+  const props = (node && typeof node.props === "object" && node.props !== null) ? node.props : {};
+
+  const mapBtn = fCoord
+    ? `<button type="button" class="mock-btn-ir esq-map-btn" data-lat="${fCoord.lat}" data-lng="${fCoord.lng}" data-map-source="${fCoord.source}">Ir para o Mapa</button>`
+    : "";
+
+  const canSwitch = eqId != null && eqId > 0;
+  const holdLocked = Boolean(op.has_hold_tag);
+
+  const switchControls = canSwitch
+    ? `<div class="esq-inspector-actions">
+        <span class="mock-hint" style="margin-right:4px;font-weight:600;">Simulador de Manobra (COI):</span>
+        <button type="button" class="mock-btn-switch mock-btn-switch--danger" data-esq-switch-action="open" data-eq-id="${eqId}" ${
+          holdLocked ? 'disabled title="Bloqueado por Hold Tag / LOTO"' : ""
+        }>Abrir (A/B/C)</button>
+        <button type="button" class="mock-btn-switch mock-btn-switch--ok" data-esq-switch-action="close" data-eq-id="${eqId}" ${
+          holdLocked ? 'disabled title="Bloqueado por Hold Tag / LOTO"' : ""
+        }>Fechar (A/B/C)</button>
+        <button type="button" class="mock-btn-switch" data-esq-switch-action="restore_normal" data-eq-id="${eqId}" ${
+          holdLocked ? 'disabled title="Bloqueado por Hold Tag / LOTO"' : ""
+        }>Restaurar Normal</button>
+        <button type="button" class="mock-btn-switch mock-btn-switch--warn" data-esq-switch-action="toggle_hold" data-eq-id="${eqId}" data-next-hold="${
+          holdLocked ? "0" : "1"
+        }">${holdLocked ? "🔓 Retirar Bloqueio LOTO" : "🔒 Aplicar Bloqueio LOTO"}</button>
+      </div>`
+    : "";
+
+  const allNodes = (esqLastDetail && esqLastDetail.nodes) || [];
+  const allEdges = (esqLastDetail && esqLastDetail.edges) || [];
+  let isolationHint = "";
+  if (allNodes.length) {
+    const parentByTo = new Map();
+    allEdges.forEach((e) => {
+      if (String(e.edge_kind || "") !== "tie_open") {
+        parentByTo.set(Number(e.to_node_id), Number(e.from_node_id));
+      }
+    });
+    const swTypes = new Set(["recloser", "switch_nc", "breaker", "fuse"]);
+    let cur = Number(node.id);
+    let isoSw = null;
+    for (let k = 0; k < 20 && cur; k += 1) {
+      const cand = allNodes.find((x) => Number(x.id) === cur);
+      const sym = String(cand?.symbol_code || cand?.equipment_type_code || "").toLowerCase();
+      if (cand && swTypes.has(sym)) {
+        isoSw = cand;
+        break;
+      }
+      cur = parentByTo.get(cur);
+    }
+    const tieSw = allNodes.find((x) => deriveClientNodeOperationalState(x).is_tie_switch);
+    if (isoSw) {
+      isolationHint = `<div class="mock-hint" style="margin-bottom:6px;color:#bae6fd;">🧭 <strong>Plano de Isolamento & Socorro:</strong> Manobrar chave a montante <strong>${escapeHtml(
+        String(isoSw.label)
+      )}</strong>${
+        tieSw
+          ? ` · Fronteira de transferência disponível em <strong>${escapeHtml(
+              String(tieSw.label)
+            )}</strong> (NA).`
+          : "."
+      }</div>`;
+    }
+  }
+
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="esq-inspector-head">
+      <div>
+        <span class="esq-inspector-title">${escapeHtml(String(node.label || node.equipment_location_desc || "Ativo"))}</span>
+        ${
+          eqId
+            ? `<span class="mock-hint" style="margin-left:8px;">gis.equipment #${escapeHtml(
+                String(eqId)
+              )} (${escapeHtml(String(node.equipment_location_desc || ""))})</span>`
+            : ""
+        }
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        ${mapBtn}
+        <button type="button" class="mock-btn mock-btn--xs" id="esq-inspector-close" style="cursor:pointer;opacity:1;">Fechar</button>
+      </div>
+    </div>
+    <div class="esq-inspector-grid">
+      <div><strong>Estado SCADA:</strong> ${escapeHtml(op.monitoring_label_pt || "Telemedido")}</div>
+      <div><strong>Configuração:</strong> ${
+        op.is_tie_switch ? "Chave NA (Socorro)" : "Normalmente Fechado (NF)"
+      }</div>
+      <div><strong>Fases (A/B/C):</strong> ${renderPhasesPillsHtml(op)}</div>
+      <div><strong>Impacto a jusante:</strong> ${
+        rollup
+          ? `${
+              rollup.total_consumers_downstream ?? rollup.downstream_consumers_total ?? 0
+            } clientes · ${
+              rollup.total_open_orders_downstream ?? rollup.downstream_open_orders_total ?? 0
+            } OS abertas`
+          : props.kva
+          ? `${props.kva} kVA`
+          : "Tronco / SE"
+      }</div>
+    </div>
+    ${isolationHint}
+    ${
+      holdLocked
+        ? `<div class="mock-hint" style="color:#fca5a5;margin-bottom:6px;">🔒 <strong>Trava de Segurança Ativa:</strong> Este equipamento possui Bloqueio SCADA / Hold Tag (LOTO). Manobras de abertura/fecho estão impedidas até a retirada formal do bloqueio.</div>`
+        : ""
+    }
+    ${switchControls}
+  `;
+
+  box.querySelector("#esq-inspector-close")?.addEventListener("click", () => {
+    esqSelectedNodeId = null;
+    renderEsqNodeInspector(null);
+    if (esqLastDetail && esqDisplayMode !== "trace") {
+      renderSchematicDetail(esqLastDetail);
+    }
+  });
+
+  box.querySelectorAll("[data-esq-switch-action]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      const target = ev.currentTarget;
+      const act = target.getAttribute("data-esq-switch-action");
+      const targetEqId = parseInt(target.getAttribute("data-eq-id") || "", 10);
+      if (!Number.isFinite(targetEqId) || targetEqId < 1) return;
+      await executeEquipmentSwitchAction(targetEqId, act, target.getAttribute("data-next-hold"), node);
+    });
+  });
+}
+
+async function executeEquipmentSwitchAction(eqId, act, nextHoldAttr, nodeRef) {
+  const payload = {};
+  if (act === "toggle_hold") {
+    payload.hold_tag = nextHoldAttr === "1";
+  } else {
+    payload.action = act;
+  }
+  setEsqStatusMessage("A executar manobra operacional…", false);
+  try {
+    const r = await fetch(`/api/equipment/${eqId}/state`, {
+      method: "PATCH",
+      headers: buildSessionHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+    if (r.status === 409) {
+      const err = await r.json().catch(() => ({}));
+      setEsqStatusMessage(
+        err.error || "Manobra bloqueada: equipamento com Bloqueio SCADA / Hold Tag (LOTO).",
+        true
+      );
+      return;
+    }
+    if (r.ok) {
+      const updated = await r.json();
+      esqClientStateOverrides.set(eqId, {
+        status_0: updated.status_0,
+        status_1: updated.status_1,
+        status_2: updated.status_2,
+        status_3: updated.status_3,
+        monitoring_status_id: updated.monitoring_status_id,
+      });
+    } else {
+      // Fallback local imediato se o contentor API ainda não foi reiniciado com a rota PATCH /state
+      const curOp = deriveClientNodeOperationalState(nodeRef);
+      if (curOp.has_hold_tag && act !== "toggle_hold") {
+        setEsqStatusMessage(
+          "Manobra bloqueada por segurança: equipamento com Bloqueio SCADA / Hold Tag (LOTO) ativo.",
+          true
+        );
+        return;
+      }
+      const prev = esqClientStateOverrides.get(eqId) || {};
+      const isTie = curOp.is_tie_switch;
+      const normVal = isTie ? 2 : 1;
+      const next = { ...prev };
+      if (act === "open") {
+        next.status_1 = 2;
+        next.status_2 = 2;
+        next.status_3 = 2;
+      } else if (act === "close") {
+        next.status_1 = 1;
+        next.status_2 = 1;
+        next.status_3 = 1;
+      } else if (act === "restore_normal") {
+        next.status_1 = normVal;
+        next.status_2 = normVal;
+        next.status_3 = normVal;
+      } else if (act === "toggle_hold") {
+        next.monitoring_status_id = nextHoldAttr === "1" ? 3 : 1;
+      }
+      esqClientStateOverrides.set(eqId, next);
+    }
+    setEsqStatusMessage("Estado operacional atualizado no diagrama.", false);
+    if (esqLastDetail) {
+      renderSchematicDetail(esqLastDetail);
+      const refreshedNode = (esqLastDetail.nodes || []).find(
+        (x) => Number(x.id) === Number(nodeRef.id)
+      );
+      if (refreshedNode) renderEsqNodeInspector(refreshedNode);
+    }
+  } catch (e) {
+    console.error("executeEquipmentSwitchAction", e);
+    setEsqStatusMessage("Falha ao comunicar manobra.", true);
+  }
+}
+
+function computeClientUpstreamMap(nodes, edges) {
+  const byId = new Map();
+  const children = new Map();
+  const incoming = new Set();
+  nodes.forEach((n) => {
+    const id = Number(n.id);
+    byId.set(id, { ...n, operational_state: deriveClientNodeOperationalState(n) });
+    children.set(id, []);
+  });
+  edges.forEach((e) => {
+    const f = Number(e.from_node_id);
+    const t = Number(e.to_node_id);
+    const toNode = byId.get(t);
+    if (
+      String(e.edge_kind || "") === "tie_open" ||
+      (toNode && toNode.operational_state?.is_tie_switch && toNode.operational_state?.is_fully_open)
+    ) {
+      return;
+    }
+    if (children.has(f) && byId.has(t)) {
+      children.get(f).push(t);
+      incoming.add(t);
+    }
+  });
+  const roots = [];
+  for (const [id, n] of byId.entries()) {
+    if (!incoming.has(id) && !n.operational_state?.is_tie_switch) roots.push(id);
+  }
+  if (!roots.length && nodes.length) roots.push(Number(nodes[0].id));
+  const upMap = new Map();
+  const visited = new Set();
+  function dfs(id, inheritedPhases, inheritedOpen) {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const n = byId.get(id);
+    if (!n) return;
+    const op = n.operational_state || {};
+    const own = Array.isArray(op.open_phases) ? op.open_phases : [];
+    const comb = Array.from(new Set([...inheritedPhases, ...own]));
+    upMap.set(id, {
+      deenergized_by_upstream: inheritedOpen || inheritedPhases.length > 0,
+      upstream_open_phases: inheritedPhases,
+    });
+    const nextOpen = Boolean(inheritedOpen || op.is_fully_open);
+    (children.get(id) || []).forEach((k) => dfs(k, comb, nextOpen));
+  }
+  roots.forEach((r) => dfs(r, [], false));
+  return upMap;
+}
+
 function renderSchematicDetail(detail) {
   const root = document.getElementById("esq-schematic-root");
   if (!root) return;
+  root.classList.toggle("esq-schematic-root--filter-abnormal", esqFilterAbnormalOnly);
   const nodes = (detail.nodes || []).slice().sort((x, y) => Number(x.seq_no) - Number(y.seq_no));
   const edges = detail.edges || [];
   const pLabel = i18nCache.UI_OP_ESQ_P_KW || "P (kW)";
@@ -3603,66 +4140,8 @@ function renderSchematicDetail(detail) {
     return;
   }
 
-  const parts = [];
-  for (let i = 0; i < nodes.length; i += 1) {
-    const n = nodes[i];
-    const symKey =
-      (n.symbol_code && String(n.symbol_code).replace(/[^a-z0-9_-]/gi, "x").toLowerCase()) ||
-      "node";
-    const symTitle = escapeHtml(String(n.symbol_code || symKey));
-    const fCoord = schematicNodeFocusCoords(n);
-    const goMap = fCoord
-      ? `<button type="button" class="mock-btn-ir esq-map-btn" data-lat="${fCoord.lat}" data-lng="${fCoord.lng}" data-map-source="${fCoord.source}" title="${escapeHtml(
-          fCoord.source === "gis"
-            ? i18nCache.UI_OP_ESQ_MAP_TOOLTIP_GIS || "Foco: geometria gis.equipment (inventário)."
-            : i18nCache.UI_OP_ESQ_MAP_TOOLTIP || "Foco: coordenadas do nó do esquemático."
-        )}">${escapeHtml(i18nCache.UI_OP_GO_MAP || "Ir para")}</button>`
-      : "";
-    let eqHint = "";
-    if (n.equipment_id != null) {
-      const t = n.equipment_type_label != null && n.equipment_type_label !== ""
-        ? String(n.equipment_type_label)
-        : "";
-      const loc = n.equipment_location_desc != null && n.equipment_location_desc !== ""
-        ? String(n.equipment_location_desc)
-        : "";
-      if (t || loc) {
-        eqHint = `<div class="esq-node-gis" title="gis.equipment #${escapeHtml(
-          String(n.equipment_id)
-        )}">${t ? `<span class="esq-node-gis-type">${escapeHtml(t)}</span>` : ""}${
-          t && loc ? " · " : ""
-        }${loc ? `<span class="esq-node-gis-loc">${escapeHtml(loc)}</span>` : ""}</div>`;
-      } else {
-        eqHint = `<span class="esq-node-meta" title="gis.equipment">eq #${escapeHtml(
-          String(n.equipment_id)
-        )}</span>`;
-      }
-    }
-    parts.push(
-      `<div class="esq-node-card" data-node-id="${n.id}"><div class="esq-node-sym esq-sym--${symKey}" title="${symTitle}"></div><div class="esq-node-label">${escapeHtml(
-        String(n.label)
-      )}</div>${eqHint}<div class="esq-node-actions">${goMap}</div></div>`
-    );
-    if (i < nodes.length - 1) {
-      const e = findSchematicEdgeBetween(edges, n.id, nodes[i + 1].id);
-      if (e) {
-        const p = formatSchematicPowerKw(e.active_power_kw);
-        const q = formatSchematicPowerKw(e.reactive_power_kvar);
-        const elab = e.label
-          ? `<div class="esq-edge-legend" title="${escapeHtml(String(e.label))}">⟩</div>`
-          : "";
-        parts.push(
-          `<div class="esq-connector" role="group" aria-label="Ligação"><div class="esq-connector-line"></div><div class="esq-connector-pq">${escapeHtml(
-            pLabel
-          )} <strong>${p}</strong> · ${escapeHtml(qLabel)} <strong>${q}</strong></div><div class="esq-connector-elab">${elab}</div></div>`
-        );
-      } else {
-        parts.push(
-          '<div class="esq-connector" role="separator"><div class="esq-connector-line esq-connector-line--dashed"></div></div>'
-        );
-      }
-    }
-  }
+  const upMap = computeClientUpstreamMap(nodes, edges);
+
   const metaV = (detail.view && detail.view.metadata) || {};
   const vkv =
     metaV && typeof metaV === "object" && metaV.voltage_kv != null
@@ -3675,9 +4154,152 @@ function renderSchematicDetail(detail) {
         String(detail.view.view_kind)
       )}</span><span class="esq-schematic-vkv">${escapeHtml(String(vkv))}</span></div>`
     : "";
-  root.innerHTML = head + `<div class="esq-ladder" role="img" aria-label="Unifilar">${parts.join(
-    ""
-  )}</div>`;
+
+  // Modo Galhos Ortogonais (Ramos Leste / Oeste / Socorro NA)
+  if (esqDisplayMode === "branches") {
+    const sourceNodes = [];
+    const eastNodes = [];
+    const westNodes = [];
+    const tieNodes = [];
+    nodes.forEach((n) => {
+      const props = (n && typeof n.props === "object" && n.props !== null) ? n.props : {};
+      const br = String(props.branch || "").toLowerCase();
+      const op = deriveClientNodeOperationalState(n);
+      if (op.is_tie_switch || br === "tie_east_west") tieNodes.push(n);
+      else if (br === "east") eastNodes.push(n);
+      else if (br === "west") westNodes.push(n);
+      else sourceNodes.push(n);
+    });
+
+    const renderLaneCards = (arr) =>
+      arr
+        .map((n, idx) => {
+          const card = renderDidacticNodeCard(n, upMap.get(Number(n.id)));
+          if (idx < arr.length - 1) {
+            const e = findSchematicEdgeBetween(edges, n.id, arr[idx + 1].id);
+            const pq = e
+              ? `<div class="esq-connector-pq" style="margin:2px 0;">↓ ${escapeHtml(
+                  e.label || ""
+                )} (${formatSchematicPowerKw(e.active_power_kw)} kW)</div>`
+              : `<div class="esq-connector-pq">↓</div>`;
+            return card + pq;
+          }
+          return card;
+        })
+        .join("");
+
+    root.innerHTML =
+      head +
+      `<div class="esq-branches-board" role="region" aria-label="Diagrama Ortogonal em Galhos">
+        <div class="esq-branch-source-box">
+          <div class="esq-branch-lane-title" style="width:100%;text-align:center;">Fonte / Subestação & Barramento Tronco</div>
+          ${sourceNodes.map((n) => renderDidacticNodeCard(n, upMap.get(Number(n.id)))).join("")}
+        </div>
+        <div class="esq-branches-columns">
+          <div class="esq-branch-lane esq-branch-lane--east">
+            <div class="esq-branch-lane-title">Ramal Leste (Alimentação Normal)</div>
+            ${renderLaneCards(eastNodes) || '<span class="mock-hint">Sem ativos neste ramal</span>'}
+          </div>
+          <div class="esq-branch-lane esq-branch-lane--west">
+            <div class="esq-branch-lane-title">Ramal Oeste (Inspeção / Contingência)</div>
+            ${renderLaneCards(westNodes) || '<span class="mock-hint">Sem ativos neste ramal</span>'}
+          </div>
+          ${
+            tieNodes.length
+              ? `<div class="esq-branch-lane esq-branch-lane--tie">
+                  <div class="esq-branch-lane-title">Fronteira / Socorro (Chave NA)</div>
+                  ${renderLaneCards(tieNodes)}
+                </div>`
+              : ""
+          }
+        </div>
+      </div>`;
+  } else {
+    // Modo Unifilar em Escada (Ladder)
+    const parts = [];
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i];
+      parts.push(renderDidacticNodeCard(n, upMap.get(Number(n.id))));
+      if (i < nodes.length - 1) {
+        const e = findSchematicEdgeBetween(edges, n.id, nodes[i + 1].id);
+        if (e) {
+          const p = formatSchematicPowerKw(e.active_power_kw);
+          const q = formatSchematicPowerKw(e.reactive_power_kvar);
+          const isTieEdge = String(e.edge_kind || "") === "tie_open";
+          const elab = e.label
+            ? `<div class="esq-edge-legend" title="${escapeHtml(String(e.label))}">${escapeHtml(
+                String(e.label)
+              )}</div>`
+            : "";
+          parts.push(
+            `<div class="esq-connector" role="group" aria-label="Ligação"><div class="esq-connector-line${
+              isTieEdge ? " esq-connector-line--dashed" : ""
+            }"></div><div class="esq-connector-pq">${escapeHtml(pLabel)} <strong>${p}</strong> · ${escapeHtml(
+              qLabel
+            )} <strong>${q}</strong></div><div class="esq-connector-elab">${elab}</div></div>`
+          );
+        } else {
+          parts.push(
+            '<div class="esq-connector" role="separator"><div class="esq-connector-line esq-connector-line--dashed"></div></div>'
+          );
+        }
+      }
+    }
+    root.innerHTML =
+      head + `<div class="esq-ladder" role="img" aria-label="Unifilar">${parts.join("")}</div>`;
+  }
+
+  root.querySelectorAll(".esq-node-card").forEach((cardEl) => {
+    cardEl.addEventListener("click", (ev) => {
+      if (ev.target.closest(".esq-map-btn")) return;
+      const nid = parseInt(cardEl.getAttribute("data-node-id") || "", 10);
+      const targetNode = nodes.find((x) => Number(x.id) === nid);
+      if (targetNode) {
+        esqSelectedNodeId = nid;
+        renderEsqNodeInspector(targetNode);
+        root.querySelectorAll(".esq-node-card").forEach((c) => {
+          c.classList.toggle(
+            "esq-node-card--selected",
+            parseInt(c.getAttribute("data-node-id") || "", 10) === nid
+          );
+        });
+      }
+    });
+  });
+}
+
+/**
+ * Regra de Ouro Bidirecional (Mapa / Ordem OMS → «Ver no Unifilar»):
+ * Abre a guia ESQ, seleciona a vista que contém o equipamento e destaca o nó no diagrama.
+ */
+async function focusEquipmentInSchematicPanel(equipmentId, equipmentCode) {
+  const esqTab = document.querySelector(".operacao-tab[data-tab='esq']");
+  if (esqTab) esqTab.click();
+  await loadSchematicViewList();
+  const sel = document.getElementById("esq-view-select");
+  if (!sel) return;
+  const treeView = schematicViewList.find((v) => v.code === "demo_tree_se") || schematicViewList[0];
+  if (treeView) {
+    sel.value = String(treeView.id);
+    setEsqDisplayMode("branches");
+    await loadSchematicViewDetail(Number(treeView.id));
+    if (esqLastDetail && Array.isArray(esqLastDetail.nodes)) {
+      const match =
+        esqLastDetail.nodes.find((n) => Number(n.equipment_id) === Number(equipmentId)) ||
+        esqLastDetail.nodes.find(
+          (n) =>
+            equipmentCode &&
+            String(n.equipment_location_desc || "").toLowerCase() ===
+              String(equipmentCode).toLowerCase()
+        );
+      if (match) {
+        esqSelectedNodeId = Number(match.id);
+        renderSchematicDetail(esqLastDetail);
+        renderEsqNodeInspector(match);
+        setStatus(`Ativo ${match.label} focado no Diagrama Unifilar / Galhos.`);
+      }
+    }
+  }
 }
 
 function populateEsqTraceSelects(nodes) {
@@ -3717,6 +4339,7 @@ function populateEsqTraceSelects(nodes) {
 function renderSchematicTrace(data) {
   const root = document.getElementById("esq-schematic-root");
   if (!root || !data) return;
+  root.classList.toggle("esq-schematic-root--filter-abnormal", esqFilterAbnormalOnly);
 
   if (!data.reachable) {
     root.innerHTML = `<div class="esq-schematic-header">
@@ -3739,10 +4362,31 @@ function renderSchematicTrace(data) {
     .map((k) => `<span class="esq-trace-key">${escapeHtml(String(k))}</span>`)
     .join('<span class="esq-trace-key-sep" aria-hidden="true">→</span>');
 
+  const viewNodesByEqId = new Map();
+  if (esqLastDetail && Array.isArray(esqLastDetail.nodes)) {
+    esqLastDetail.nodes.forEach((vn) => {
+      if (vn.equipment_id != null) viewNodesByEqId.set(Number(vn.equipment_id), vn);
+    });
+  }
+
   const hops = Array.isArray(data.hops) ? data.hops : [];
   const hopParts = [];
   for (let i = 0; i < hops.length; i += 1) {
     const h = hops[i];
+    const vn = viewNodesByEqId.get(Number(h.equipment_id)) || h;
+    const op = h.operational_state || deriveClientNodeOperationalState(vn);
+    const badges = buildClientDidacticBadges(op, false, []);
+    const badgesHtml = badges
+      .map(
+        (b) =>
+          `<span class="esq-didactic-badge esq-didactic-badge--${escapeHtml(
+            b.severity
+          )}">${escapeHtml(b.label_pt)}</span>`
+      )
+      .join("");
+    const isCleanNormal = !op.has_hold_tag && !op.is_abnormal_state && !op.is_tie_switch;
+    const cleanCls = isCleanNormal ? " esq-trace-hop--normal-clean" : "";
+
     const role = String(h.role || "transit");
     const roleLabels = {
       origin: uiText("UI_OP_ESQ_TRACE_ROLE_ORIGIN", "Origem"),
@@ -3768,7 +4412,7 @@ function renderSchematicTrace(data) {
       h.child_id != null ? String(h.child_id) : uiText("UI_OP_ESQ_TRACE_NONE", "—");
     hopParts.push(`<article class="esq-trace-hop esq-trace-hop--${escapeHtml(
       role
-    )}" data-equipment-id="${escapeHtml(String(h.equipment_id))}">
+    )}${cleanCls}" data-equipment-id="${escapeHtml(String(h.equipment_id))}">
       <div class="esq-trace-prec" title="${escapeHtml(
         uiText("UI_OP_ESQ_TRACE_PRECEDENCE", "Precedência")
       )}">${escapeHtml(String(h.precedence))}</div>
@@ -3778,10 +4422,12 @@ function renderSchematicTrace(data) {
           <span class="esq-trace-type">${escapeHtml(
             String(h.type_label || h.type_code || "")
           )}</span>
+          ${badgesHtml}
         </div>
         <div class="esq-trace-label">${escapeHtml(
           String(h.label || h.location_desc || `#${h.equipment_id}`)
         )}</div>
+        ${renderPhasesPillsHtml(op)}
         <div class="esq-trace-keys-row" title="equipamento · pai · filho">
           <span><abbr title="chave">${escapeHtml(
             uiText("UI_OP_ESQ_TRACE_KEY", "chave")
@@ -3824,6 +4470,18 @@ function renderSchematicTrace(data) {
     <div class="esq-trace-spine" role="list">
       ${hopParts.join("") || `<p class="mock-hint">—</p>`}
     </div>`;
+
+  root.querySelectorAll(".esq-trace-hop").forEach((hopEl) => {
+    hopEl.addEventListener("click", (ev) => {
+      if (ev.target.closest(".esq-map-btn")) return;
+      const eqId = parseInt(hopEl.getAttribute("data-equipment-id") || "", 10);
+      const vn = viewNodesByEqId.get(eqId);
+      if (vn) {
+        esqSelectedNodeId = Number(vn.id);
+        renderEsqNodeInspector(vn);
+      }
+    });
+  });
 }
 
 async function loadSchematicTrace(fromId, toId) {

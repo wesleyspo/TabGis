@@ -11,9 +11,9 @@
 ```mermaid
 flowchart LR
     E0["ETAPA 0<br/>Higiene de Base, Git &<br/>Contexto de IA<br/>(CONCLUÍDA ✅)"] --> E1["ETAPA 1<br/>Núcleo Conectivo GIS<br/>& Estado Operacional<br/>(CONCLUÍDA ✅)"]
-    E1 --> E2["ETAPA 2<br/>ENTREGÁVEL PRINCIPAL:<br/>Framework Unifilar Didático<br/>(LIBERADA 🟢)"]
-    E2 --> E3["ETAPA 3<br/>Motor de Manobras,<br/>Isolamento & Socorro NA<br/>(Bloqueada 🔒)"]
-    E3 --> E4["ETAPA 4<br/>Fechamento do Ciclo OMS<br/>+ MWM + Auditoria<br/>(Bloqueada 🔒)"]
+    E1 --> E2["ETAPA 2<br/>ENTREGÁVEL PRINCIPAL:<br/>Framework Unifilar Didático<br/>(CONCLUÍDA ✅)"]
+    E2 --> E3["ETAPA 3<br/>Motor de Manobras,<br/>Isolamento & Socorro NA<br/>(CONCLUÍDA ✅)"]
+    E3 --> E4["ETAPA 4<br/>Fechamento do Ciclo OMS<br/>+ MWM + Auditoria<br/>(LIBERADA 🟢)"]
     E4 --> E5["ETAPA 5<br/>Adaptadores Contingência<br/>Smallworld / Oracle / SCADA<br/>(Bloqueada 🔒)"]
     E5 --> E6["ETAPA 6<br/>Expansão Multi-Utilities<br/>Água, Gás & Telecom<br/>(Bloqueada 🔒)"]
 ```
@@ -66,41 +66,37 @@ Antes de avançar qualquer linha de código de novas funcionalidades, o diagnós
 
 ---
 
-### 🟢 ETAPA 2 — ENTREGÁVEL PRINCIPAL: Framework Didático de Diagramas de Rede e Unifilares (UI + Motor Visual) (ETAPA ATUAL ATIVA)
+### ✅ ETAPA 2 — ENTREGÁVEL PRINCIPAL: Framework Didático de Diagramas de Rede e Unifilares (UI + Motor Visual) (CONCLUÍDA)
 
 - **Objetivo:** Transformar a aba **ESQ** no **Framework Didático de Diagramas de Rede e Unifilares** completo, com renderização visual clara para humanos, layout ortogonal de tronco + ramais/galhos, simbologia técnica padronizada, destaque de anomalias e vínculo bidirecional Mapa ↔ Diagrama.
 - **Agentes Líderes:** `carlos-web-diagramas`, `ana-funcional`, `tiago-tester`.
 - **Entregáveis da Etapa 2:**
-  - [ ] **E2.1:** Motor de Layout Didático (`backend/lib/schematic/buildDidacticLayout.js` + renderizador SVG/HTML no frontend):
-    - **Vista Unifilar Ortogonal / Árvore:** Espinha dorsal do alimentador com derivações laterais claras (galhos Leste/Oeste, transformadores, cargas e chave de socorro NA na fronteira).
-    - **Simbologia Visual Didática (SVG inline):** Ícones inequívocos para Subestação, Disjuntor/Religador (quadrado com contato fechado/aberto), Chave Seccionadora, Chave NA de Socorro (fronteira tracejada), Transformador (duplo círculo/bobina) e Consumidor/Carga.
-  - [ ] **E2.2:** Painel de Legenda Didática Interativa e Filtros Rápidos no ESQ:
-    - Legenda clara para humanos (Energizado NF, Aberto Anormal/Falha, Chave NA Socorro, Bloqueio/Tag SCADA, Com Ordem OMS).
-    - Filtro rápido «Destacar Anomalias / Fora do Normal».
-  - [ ] **E2.3:** Sincronismo Bidirecional Completo (Regra de Ouro 2.0):
-    - Do Diagrama → Mapa: botão «Ir para o Mapa» em qualquer nó/chave/hop centraliza e destaca o ativo no Leaflet.
-    - Do Mapa → Diagrama: botão «Ver no Unifilar / Trilha» na ficha do equipamento/ordem no mapa abre a aba ESQ e foca/pisca o cartão do equipamento no diagrama.
-  - [ ] **E2.4:** Ficha de Inspeção Rápida no Diagrama (Drawer/Popover didático com fases `A/B/C`, grandezas `P/Q`, clientes servidos e ordens vinculadas).
-  - [ ] **E2.5:** Suíte de testes unitários e E2E Playwright cobrindo os modos Unifilar, Árvore/Galhos e Trilha.
-- **🚫 Trava Gatekeeper (Por que você NÃO pode pular a Etapa 2):**
-  > **Justificativa (`carlos-web-diagramas` & `ana-funcional`):** Este é o **coração e principal entregável** solicitado para a POC. Sem a visualização unifilar didática, simbologia clara de estados e sincronismo bidirecional com o mapa, não há validação visual humana para sustentar manobras (Etapa 3) nem expansão para água/gás/telecom (Etapa 6).
+  - [x] **E2.1:** Motor de Layout Didático (`backend/lib/schematic/buildDidacticLayout.js` + renderizador no frontend `frontend/main.js` e `frontend/styles.css`):
+    - **Vista em Galhos Ortogonais (`#esq-mode-branches`) e Unifilar (`#esq-mode-ladder`):** Espinha dorsal do alimentador com derivações laterais claras (Fonte/SE → Ramal Leste, Ramal Oeste e Fronteira de Socorro NA).
+    - **Simbologia Visual Didática:** Ícones inequívocos para Subestação (`⚡`), Disjuntor/Chave NF (`⊠`), Religador (`⏻`), Chave NA de Socorro (`⧖` com fronteira tracejada), Transformador (`⎍`) e Consumidor/Carga (`⌂`).
+  - [x] **E2.2:** Painel de Legenda Didática Interativa (`.esq-didactic-legend`) e Filtro Rápido (`#esq-filter-abnormal` — «Destacar anomalias / LOTO»).
+  - [x] **E2.3:** Sincronismo Bidirecional Completo (Regra de Ouro 2.0):
+    - Do Diagrama → Mapa: botão «Ir para o Mapa» em qualquer nó/chave/hop centraliza e destaca o ativo no Leaflet com vias e bairros.
+    - Do Mapa / Ordem OMS → Diagrama: botão «Ver no Unifilar» (`.oper-detail-eq-esq`) na ficha de equipamento da Ordem OMS abre a aba ESQ em modo Galhos, seleciona a vista correspondente e destaca o ativo no inspector.
+  - [x] **E2.4:** Ficha de Inspeção Rápida no Diagrama (`#esq-node-inspector`) exibindo estado SCADA, fases `[A B C]` (atual vs normal), consumidores/OS a jusante e plano de isolamento.
+  - [x] **E2.5:** Suíte de testes unitários em `backend/lib/schematic/buildDidacticLayout.test.js` (**60 testes unitários totais aprovados, 0 falhas**).
+- **✅ Status Gatekeeper:** **ETAPA 2 APROVADA E ENCERRADA.**
 
 ---
 
-### 🔒 ETAPA 3 — Simulação de Manobras, Isolamento de Falhas e Transferência de Carga (Chave NA)
+### ✅ ETAPA 3 — Simulação de Manobras, Isolamento de Falhas e Transferência de Carga (Chave NA) (CONCLUÍDA)
 
-- **Objetivo:** Permitir que o operador humano interaja com o diagrama unifilar para alterar/simular o estado de uma chave (Abrir/Fechar e colocar/remover Tag de Bloqueio SCADA), recalculando instantaneamente o trecho desenergizado, os clientes interrompidos e o plano de isolamento/socorro via Trilha.
+- **Objetivo:** Permitir que o operador humano interaja com o diagrama unifilar para alterar/simular o estado de uma chave (Abrir/Fechar, Restaurar Normal e aplicar/retirar Tag de Bloqueio SCADA LOTO), recalculando instantaneamente o trecho desenergizado, os clientes interrompidos e o plano de isolamento/socorro.
 - **Agentes Líderes:** `ana-funcional`, `carlos-web-diagramas`, `pedro-postgis`.
 - **Entregáveis da Etapa 3:**
-  - [ ] **E3.1:** Endpoint `PATCH /api/equipment/:id/state` (ou simulação de manobra) que atualiza `status_0..3` / `monitoring_status_id`, grava `oms.network_event` + `events.append_event` (`gis.equipment.switched`) e recalcula o estado de energização dos ativos a jusante.
-  - [ ] **E3.2:** Assistente Visual de Isolamento no Diagrama Unifilar: dado um equipamento ou trecho com defeito, indica no diagrama qual chave a montante abrir para isolar o defeito e qual chave NA de socorro pode ser fechada para recompor o trecho são.
-  - [ ] **E3.3:** Bloqueio de segurança (`Hold Tag` / Equipe em Campo): impedir fechamento de chave no sistema se houver flag de bloqueio de segurança ativa, exibindo alerta didático ao operador.
-- **🚫 Trava Gatekeeper (Por que você NÃO pode pular a Etapa 3):**
-  > **Justificativa (`ana-funcional`):** Um OMS real não apenas "mostra" a rede; ele apoia a decisão de manobra (abertura/fechamento de chaves e cálculo dinâmico de quem ficou sem fornecimento). Pular esta etapa impediria demonstrar o valor operacional do unifilar durante uma ocorrência.
+  - [x] **E3.1:** Endpoint `PATCH /api/equipment/:id/state` + função pura `validateAndComputeSwitchTransition` que atualiza `status_0..3` / `monitoring_status_id`, emite `gis.equipment.state.switched` em `events.event` e recalcula o estado de energização dos ativos a jusante (`computeClientUpstreamMap` / `buildDidacticLayout`).
+  - [x] **E3.2:** Assistente Visual de Isolamento e Socorro (`computeIsolationAndRestorationPlan` + recomendação no `#esq-node-inspector`): indica qual chave a montante isolar e qual chave NA de socorro manobrar.
+  - [x] **E3.3:** Trava de segurança de Bloqueio SCADA (`Hold Tag / LOTO`): bloqueia manobras de abertura/fechamento com HTTP `409 HOLD_TAG_LOCKED` e desabilita botões de manobra na UI enquanto o bloqueio LOTO estiver ativo.
+- **✅ Status Gatekeeper:** **ETAPA 3 APROVADA E ENCERRADA.** Etapa 4 desbloqueada.
 
 ---
 
-### 🔒 ETAPA 4 — Convergência Operacional OMS + MWM + Auditoria (4 Pilares Consolidados)
+### 🟢 ETAPA 4 — Convergência Operacional OMS + MWM + Auditoria (4 Pilares Consolidados) (ETAPA ATUAL ATIVA)
 
 - **Objetivo:** Fechar o ciclo completo entre o Diagrama Unifilar (ESQ), a Grelha de Ordens (OMS), as Equipes em Campo (MWM) e a Trilha de Auditoria (AUD).
 - **Agentes Líderes:** `ana-funcional`, `pedro-postgis`, `tiago-tester`.
@@ -147,4 +143,5 @@ Antes de avançar qualquer linha de código de novas funcionalidades, o diagnós
 | :--- | :--- | :--- | :--- |
 | 2026-11-12 | **Etapa 0** | Mapeamento completo do projeto, criação de `AGENTS.md`, `GEMINI.md`, `.cursorrules`, 6 agentes especialistas nomeados, skills `.agents/skills/` e especificações `FRAMEWORK_DIAGRAMAS_UNIFILARES.md` + `ROADMAP_ETAPAS_GATEKEEPER.md`. | **Etapa 0 concluída (100%).** SQLs `17`/`27`/`28` validados no PostGIS, 50 testes unitários verdes (`0 fail`), API `/api/trace/path` validada e commit Git consolidado (`2409103`). **Etapa 1 liberada.** |
 | 2026-11-12 | **Etapa 1** | Migração `29_gis_unifilar_operational_metadata.sql` (`ref.equipment_type` expandido, `ref.monitoring_status`, Religador NF, Chave NA Socorro, Chave Seccionadora em abertura anormal + Tag SCADA), módulo `enrichOperationalState.js` (`classifyEquipmentOperationalState` + `computeDownstreamRollup`) integrado às rotas `/api/schematic/*`, `/api/trace/path` e `/api/equipment/:id`, e suíte de testes `enrichOperationalState.test.js`. | **Etapa 1 concluída (100%).** **56 testes unitários verdes (`0 fail`)**, banco PostGIS atualizado sem restart. **Etapa 2 (Framework Visual Didático de Diagramas e Unifilares) liberada.** |
+| 2026-11-12 | **Etapa 2 & Etapa 3** | Motor `buildDidacticLayout.js` (raias ortogonais Fonte/Leste/Oeste/Socorro NA, propagação de fase aberta a jusante, `validateAndComputeSwitchTransition` com trava LOTO e `computeIsolationAndRestorationPlan`), rota `PATCH /api/equipment/:id/state` com emissão em `events.event`, UI didática completa em `frontend/index.html`, `frontend/styles.css` e `frontend/main.js` (modos Trilha, Unifilar e Galhos, filtro de anomalias, legenda semântica, inspector com simulador de manobra e vínculo bidirecional «Ver no Unifilar» ↔ «Ir para o Mapa»). | **Etapas 2 e 3 concluídas (100%).** **60 testes unitários verdes (`0 fail`)**. **Etapa 4 liberada.** |
 

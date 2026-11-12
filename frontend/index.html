@@ -590,17 +590,22 @@
               </section>
 
               <section class="operacao-panel" data-panel="esq" role="tabpanel">
-                <h4 class="mock-section-title" data-i18n="UI_OP_ESQ_TITLE">Esquemático de rede</h4>
-                <p class="mock-hint" data-i18n="UI_OP_ESQ_HINT">Unifilar estático e Trilha de dependência (origem→destino). Cada elemento dispõe de coordenadas de foco para «Ir para o mapa».</p>
+                <h4 class="mock-section-title" data-i18n="UI_OP_ESQ_TITLE">Esquemático de rede e Unifilar Didático</h4>
+                <p class="mock-hint" data-i18n="UI_OP_ESQ_HINT">Framework didático de diagramas de rede: Unifilar em escada, Galhos Ortogonais (Leste/Oeste/Socorro NA) e Trilha de dependência (origem→destino), com estado por fase, bloqueio SCADA e vínculo geográfico bidirecional «Ir para o mapa» ↔ «Ver no Unifilar».</p>
                 <p id="esq-panel-status" class="mock-hint mock-hint--status" hidden></p>
-                <div class="esq-toolbar mock-form-inline" style="margin-bottom: 10px; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div class="esq-toolbar mock-form-inline" style="margin-bottom: 8px; align-items: center; gap: 8px; flex-wrap: wrap;">
                   <label for="esq-view-select" class="esq-label" data-i18n="UI_OP_ESQ_SELECT_VIEW">Vista esquemática</label>
                   <select id="esq-view-select" class="esq-select" disabled aria-label="Vista esquemática">
                   </select>
                   <span class="esq-mode-group" role="group" aria-label="Modo de visualização">
                     <button type="button" id="esq-mode-trace" class="esq-mode-btn is-active" aria-pressed="true" data-i18n="UI_OP_ESQ_MODE_TRACE">Trilha</button>
                     <button type="button" id="esq-mode-ladder" class="esq-mode-btn" aria-pressed="false" data-i18n="UI_OP_ESQ_MODE_LADDER">Unifilar</button>
+                    <button type="button" id="esq-mode-branches" class="esq-mode-btn" aria-pressed="false" data-i18n="UI_OP_ESQ_MODE_BRANCHES">Ramos / Galhos</button>
                   </span>
+                  <label class="esq-anomaly-toggle" title="Destaca chaves fora do estado normal, bloqueios SCADA (LOTO) e trechos afetados a jusante">
+                    <input type="checkbox" id="esq-filter-abnormal" />
+                    <span>Destacar anomalias / LOTO</span>
+                  </label>
                   <label for="esq-from-select" class="esq-label esq-trace-label" data-i18n="UI_OP_ESQ_FROM">Origem</label>
                   <select id="esq-from-select" class="esq-select esq-trace-select" aria-label="Origem">
                   </select>
@@ -608,7 +613,15 @@
                   <select id="esq-to-select" class="esq-select esq-trace-select" aria-label="Destino">
                   </select>
                 </div>
-                <p class="mock-hint esq-trace-hint" id="esq-trace-hint" data-i18n="UI_OP_ESQ_TRACE_HINT">Escolha origem e destino: a trilha mostra todas as chaves no caminho, com pai, filho e precedência.</p>
+                <div class="esq-didactic-legend" aria-label="Legenda operacional do diagrama">
+                  <span class="esq-legend-item"><span class="esq-legend-dot esq-legend-dot--ok"></span>NF Energizado</span>
+                  <span class="esq-legend-item"><span class="esq-legend-dot esq-legend-dot--tie"></span>NA Socorro (Fronteira)</span>
+                  <span class="esq-legend-item"><span class="esq-legend-dot esq-legend-dot--abnormal"></span>⚠️ Fora do Normal / Fase Aberta</span>
+                  <span class="esq-legend-item"><span class="esq-legend-dot esq-legend-dot--hold"></span>🔒 Bloqueio SCADA / LOTO</span>
+                  <span class="esq-legend-item"><span class="esq-legend-dot esq-legend-dot--deenergized"></span>⚡ Jusante Afetado / Isolado</span>
+                </div>
+                <p class="mock-hint esq-trace-hint" id="esq-trace-hint" data-i18n="UI_OP_ESQ_TRACE_HINT">Escolha origem e destino: a trilha mostra todas as chaves no caminho, com pai, filho, estado operacional por fase e precedência.</p>
+                <div id="esq-node-inspector" class="esq-node-inspector" hidden aria-live="polite"></div>
                 <div id="esq-schematic-root" class="esq-schematic-root" aria-live="polite">
                   <p class="mock-hint esq-schematic-prompt">Abra esta guia para carregar o esquemático.</p>
                 </div>

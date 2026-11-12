@@ -3319,4 +3319,417 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   letter-spacing: 0.02em;
 }
 
+/* —— Etapa 2 & 3: Framework Didático de Diagramas de Rede e Unifilares —— */
+.esq-sym--recloser::after {
+  content: "⏻";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #34d399;
+}
+
+.esq-sym--switch_nc::after,
+.esq-sym--breaker::after {
+  content: "⊠";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.esq-sym--tie_switch_no::after {
+  content: "⧖";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #f59e0b;
+}
+
+.esq-sym--substation::after {
+  content: "⚡";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+}
+
+.esq-sym--transformer::after {
+  content: "⎍";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent, #38bdf8);
+}
+
+.esq-anomaly-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fbbf24;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+  cursor: pointer;
+  user-select: none;
+}
+
+.esq-didactic-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-input);
+  background: rgba(15, 23, 42, 0.55);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.esq-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.esq-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.esq-legend-dot--ok {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+
+.esq-legend-dot--tie {
+  background: #f59e0b;
+  border: 1px dashed #fde68a;
+}
+
+.esq-legend-dot--abnormal {
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.75);
+}
+
+.esq-legend-dot--hold {
+  background: #a855f7;
+}
+
+.esq-legend-dot--deenergized {
+  background: #64748b;
+}
+
+.esq-node-card {
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.16s ease;
+  min-width: 148px;
+  max-width: 196px;
+}
+
+.esq-node-card:hover {
+  transform: translateY(-2px);
+}
+
+.esq-node-card--ok {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: inset 0 2px 0 #10b981;
+}
+
+.esq-node-card--tie {
+  border-color: #f59e0b;
+  border-style: dashed;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.esq-node-card--abnormal {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45), inset 0 3px 0 #ef4444;
+  background: rgba(239, 68, 68, 0.09);
+}
+
+.esq-node-card--hold {
+  border-color: #c084fc;
+  box-shadow: 0 0 0 1px rgba(192, 132, 252, 0.4), inset 0 3px 0 #a855f7;
+}
+
+.esq-node-card--deenergized {
+  border-color: #f59e0b;
+  border-style: dotted;
+  background: rgba(100, 116, 139, 0.16);
+}
+
+.esq-node-card--selected,
+.esq-trace-hop--selected {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+}
+
+.esq-schematic-root--filter-abnormal .esq-node-card--normal-clean,
+.esq-schematic-root--filter-abnormal .esq-trace-hop--normal-clean {
+  opacity: 0.35;
+  filter: grayscale(0.4);
+}
+
+.esq-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  margin: 4px 0;
+}
+
+.esq-didactic-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+.esq-didactic-badge--ok {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.esq-didactic-badge--tie {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+  border: 1px dashed rgba(251, 191, 36, 0.5);
+}
+
+.esq-didactic-badge--danger {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.55);
+}
+
+.esq-didactic-badge--warn {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
+}
+
+.esq-didactic-badge--info {
+  background: rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+}
+
+.esq-phases-bar {
+  display: inline-flex;
+  gap: 3px;
+  margin: 3px 0;
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 9px;
+}
+
+.esq-phase-pill {
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.esq-phase-pill--closed {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+.esq-phase-pill--open-normal {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px dashed rgba(245, 158, 11, 0.5);
+}
+
+.esq-phase-pill--open-abnormal {
+  background: rgba(239, 68, 68, 0.32);
+  color: #fecaca;
+  border: 1px solid #ef4444;
+}
+
+.esq-rollup-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  font-size: 9px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.esq-rollup-chip {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--border-input);
+}
+
+.esq-rollup-chip--orders {
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+/* —— Layout Ortogonal em Galhos (Fonte → Ramal Leste / Ramal Oeste / Chave NA Socorro) —— */
+.esq-branches-board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.esq-branch-source-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: var(--radius-md);
+  background: rgba(14, 165, 233, 0.07);
+}
+
+.esq-branches-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.esq-branch-lane {
+  padding: 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: var(--bg-section);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.esq-branch-lane--east {
+  border-top: 3px solid #10b981;
+}
+
+.esq-branch-lane--west {
+  border-top: 3px solid #f97316;
+}
+
+.esq-branch-lane--tie {
+  border: 1px dashed #f59e0b;
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.esq-branch-lane-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+
+/* —— Inspector Didático e Simulador de Manobras (Etapa 2 & 3) —— */
+.esq-node-inspector {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid #38bdf8;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.92));
+  font-size: 12px;
+}
+
+.esq-inspector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.esq-inspector-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.esq-inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.esq-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-input);
+}
+
+.mock-btn-switch {
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-input);
+  background: #1e293b;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.mock-btn-switch:hover:not(:disabled) {
+  background: #334155;
+  border-color: #38bdf8;
+}
+
+.mock-btn-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mock-btn-switch--danger {
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
+}
+
+.mock-btn-switch--ok {
+  border-color: rgba(16, 185, 129, 0.6);
+  color: #6ee7b7;
+}
+
+.mock-btn-switch--warn {
+  border-color: rgba(192, 132, 252, 0.6);
+  color: #e9d5ff;
+}
+
+
 
