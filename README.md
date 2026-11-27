@@ -1,7 +1,7 @@
 # TabGis
 
 **Plataforma web open-source de OMS · MWM · GIS operacional e Framework Didático de Diagramas Unifilares**  
-Sistema de **contingência / complementar** a Smallworld GE, Oracle Spatial e SCADA — multi-utilities (Energia, Água, Gás, Telecom).
+Sistema de **contingência / complementar** a Smallworld GE, ArcGis, Oracle Spatial e SCADA — multi-utilities (Energia, Água, Gás, Telecom).
 
 [![CI](https://github.com/wesleyspo/TabGis/actions/workflows/ci.yml/badge.svg)](https://github.com/wesleyspo/TabGis/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-ver%20reposit%C3%B3rio-blue)](./LICENSE)
