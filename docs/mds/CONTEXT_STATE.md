@@ -4,7 +4,7 @@
 > Este ficheiro é a fonte de verdade do estado operacional do TabGis.
 > Actualize-o sempre que um componente mudar de estado.
 
-**Última actualização de retoma:** 2026-11-27 — **Manual de utilização + prints OMS/Camadas melhorados.**
+**Última actualização de retoma:** 2026-11-27 — **Manual: unifilar detalhado + satélite online/offline com fotos.**
 
 ---
 
@@ -29,6 +29,11 @@
 | **Trabalho local** | Massa densa `MV_D1_*`/`MV_D2_*` (100+100) + 4 NA; vistas `mv_dense_circuito_norte/sul`; WO religadas |
 | **Contagens GIS (aprox.)** | ~680 equipamentos · ~265 spans · consumidores+MD · 8 vistas schematic |
 | **Próximo foco sugerido** | `autorizo recreate da API` p/ `--watch`; `vendor-leaflet.sh` quando DNS voltar |
+
+### Entregas recentes (sessão 2026-11-27 — Unifilar + mapas online/offline)
+
+- Manual §7 unifilar expandido (modos, legenda, montante/foco/jusante, SLD).
+- Prints satélite **online Esri** (`22`/`23`) vs **offline MBTiles** (`20`/`21`) + GeoSampa (`24`); ESQ detalhe (`25`–`28`); `e2e/capture-basemap-compare.mjs`.
 
 ### Entregas recentes (sessão 2026-11-27 — Manual + prints OMS/Camadas)
 

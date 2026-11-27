@@ -81,14 +81,15 @@ Posicionamento: **sistema de contingência (Shadow OMS/GIS) ou complementar** a 
 
 ### 3.6 ESQ — Esquemático + grafo primário
 
-![ESQ Unifilar](../assets/portfolio/06-esq-unifilar.png)
+![ESQ Unifilar detalhe](../assets/portfolio/25-esq-unifilar-detalhe.png)
 
 - Modos: **Unifilar** · **Ramos/Galhos** · **Trilha**  
 - Filtro por setor multi-utility  
 - Painel montante / foco / jusante com botão **Mapa** (regra de ouro)  
-- Legenda: NF energizado · NA socorro · fora do normal · LOTO · jusante afectado
+- Legenda: NF energizado · NA socorro · fora do normal · LOTO · jusante afectado  
+- Manual detalhado: [`MANUAL_UTILIZACAO.md`](./MANUAL_UTILIZACAO.md) §7
 
-![ESQ diagrama](../assets/portfolio/07-esq-diagrama.png)
+![ESQ Galhos](../assets/portfolio/26-esq-galhos-detalhe.png)
 
 ### 3.7 SLD Harness — qualidade de diagrama (v3.12)
 
@@ -121,14 +122,20 @@ Posicionamento: **sistema de contingência (Shadow OMS/GIS) ou complementar** a 
 - Arquivo pré-delete `audit.operations_row_archive`  
 - Diário imutável `events.event` (SCADA / manobras / domínio)
 
-### 3.11 Camadas do mapa
+### 3.11 Camadas do mapa — online e offline com fotos
 
-![Camadas + satélite + rede](../assets/portfolio/13-mapa-camadas-satelite-rede.png)
+| Online (Esri) | Offline (MBTiles) |
+| :---: | :---: |
+| ![Online](../assets/portfolio/23-mapa-satelite-online-cheio.png) | ![Offline](../assets/portfolio/21-mapa-satelite-offline-cheio.png) |
 
-![Zoom rede / vias](../assets/portfolio/14-mapa-zoom-rede-vias.png)
+![Camadas + satélite local](../assets/portfolio/20-mapa-satelite-offline-mbtiles.png)
 
-- Fundo satélite local (MBTiles), segmentos `network_span` (domínio Energia), calor OMS, limites municipais  
-- Manual passo a passo: [`MANUAL_UTILIZACAO.md`](./MANUAL_UTILIZACAO.md)
+![GeoSampa offline](../assets/portfolio/24-mapa-geosampa-offline.png)
+
+- **Online:** Esri World Imagery (Internet)  
+- **Offline:** satélite MBTiles local + GeoSampa MBTiles (TileServer)  
+- Rede / calor / limites: ver também `13`/`14`  
+- Manual: [`MANUAL_UTILIZACAO.md`](./MANUAL_UTILIZACAO.md) §3.2
 
 ---
 

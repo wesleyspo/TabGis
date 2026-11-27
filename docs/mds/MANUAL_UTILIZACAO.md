@@ -40,30 +40,54 @@ Sem sessão adequada, a grelha OMS pode aparecer vazia ou com mensagem de privil
 1. Na topbar, abra **Camadas**.  
 2. Active as camadas desejadas (interruptores).
 
-### 3.2 Camadas recomendadas para demonstração
+### 3.2 Imagem de fundo — online vs offline (com fotos)
+
+O TabGis permite **fotografia aérea / satélite** em dois modos (mutuamente exclusivos na UI):
+
+| Modo | Camada | Requisito | Uso |
+| :--- | :--- | :--- | :--- |
+| **Online** | Satélite online (**Esri**) | Internet no browser | Demonstrações com tiles actualizados |
+| **Offline** | Satélite local (**MBTiles**) | TileServer `:8081` + ficheiro MBTiles | COI sem Internet / contingência |
+| **Offline SP** | **GeoSampa** (MBTiles) | Mesmo TileServer, pack GeoSampa | Ortophoto / base municipal SP |
+
+**Satélite offline (MBTiles)** — painel Camadas com toggle local activo:
+
+![Satélite offline MBTiles](../assets/portfolio/20-mapa-satelite-offline-mbtiles.png)
+
+**Satélite offline a ecrã inteiro** (foto aérea local):
+
+![Satélite offline cheio](../assets/portfolio/21-mapa-satelite-offline-cheio.png)
+
+**Satélite online (Esri)** — status «Satélite online activo» + atribuição Esri/Maxar:
+
+![Satélite online Esri](../assets/portfolio/23-mapa-satelite-online-cheio.png)
+
+**GeoSampa offline** (pack municipal):
+
+![GeoSampa offline](../assets/portfolio/24-mapa-geosampa-offline.png)
+
+> Dica: no status da topbar aparece qual fundo está activo (ex. «Satélite online activo» ou «GeoSampa - Offline active - zoom …»).
+
+### 3.3 Outras camadas
 
 | Camada | Quando usar |
 | :--- | :--- |
-| **Satélite local (MBTiles)** | Fundo visual offline estável na POC |
-| **Satélite online (Esri)** | Alternativa com Internet |
 | **Vias** | Contexto viário OSM / landbase |
 | **Segmentos lineares da rede** | Malha técnica `gis.network_span` |
 | **Domínio** (Energia / Água / Gás / Telecom) | Filtrar a rede multi-utility |
 | **Mapa de calor OMS** | Agregação de ordens com zoom afastado |
 | **Municípios / Bairros** | Limites administrativos |
 
-![Camadas abertas](../assets/portfolio/12-camadas-mapa.png)
-
 ![Satélite + rede](../assets/portfolio/13-mapa-camadas-satelite-rede.png)
 
 ![Zoom vias/rede](../assets/portfolio/14-mapa-zoom-rede-vias.png)
 
-### 3.3 Busca
+### 3.4 Busca
 
 - **Município / bairro** nos selects da Busca.  
 - **Endereço**: Nominatim (Internet) ou **Busca local** (PostGIS, sem Internet).
 
-### 3.4 Início
+### 3.5 Início
 
 O botão **casa / Início** recentra a vista capital / estado inicial do mapa.
 
@@ -132,22 +156,69 @@ O botão **casa / Início** recentra a vista capital / estado inicial do mapa.
 
 ---
 
-## 7. ESQ — Esquemático / Unifilar
+## 7. ESQ — Esquemático / Unifilar (detalhado)
 
-1. Guia **ESQ**.  
-2. Escolha **Setor** (multi-utility) e **Vista esquemática** (ex. circuito denso).  
-3. Modos:  
-   - **Unifilar** — escada didática  
-   - **Ramos / Galhos** — tronco + derivações  
-   - **Trilha** — caminho origem→destino  
-4. Em cada nó: inspecionar estado SCADA / LOTO e **Ir para o Mapa**.  
-5. No detalhe OMS, **Ver no Unifilar** abre a ESQ no activo da ordem (regra de ouro bidireccional).
+O módulo **ESQ** é o entregável principal: transformar topologia complexa em diagrama **didático para humanos** (COI/COD), com vínculo obrigatório ao mapa.
 
-![ESQ](../assets/portfolio/06-esq-unifilar.png)
+### 7.1 Abrir e escolher a vista
 
-Laboratório SLD avançado: `http://192.168.0.100:8088/sld-harness.html`
+1. **Operação** → guia **ESQ**.  
+2. **Setor**: Todos / Energia / Água / Gás / Telecom.  
+3. **Vista esquemática**: ex. `AL-Norte-Dense (~100 eq) — SE Centro`.  
+4. Confirme a faixa de tensão no cabeçalho (ex. **13,8 kV · UNIFILAR · ENERGIA ELÉCTRICA**).
 
-![SLD](../assets/portfolio/11-sld-harness.png)
+### 7.2 Três modos de visualização
+
+| Modo | Para quê | Como |
+| :--- | :--- | :--- |
+| **Unifilar** | Escada Fonte → Manobra → Carga (leitura rápida) | Botão *Unifilar* |
+| **Ramos / Galhos** | Tronco + derivações laterais (ramais) | Botão *Ramos / Galhos* |
+| **Trilha** | Caminho origem→destino com chaves e LCA | Botão *Trilha* + pontos From/To |
+
+![ESQ Unifilar](../assets/portfolio/25-esq-unifilar-detalhe.png)
+
+![ESQ Galhos](../assets/portfolio/26-esq-galhos-detalhe.png)
+
+### 7.3 Legenda operacional (ler o diagrama)
+
+| Símbolo / cor | Significado |
+| :--- | :--- |
+| Verde **NF Energizado** | Chave normalmente fechada / trecho energizado |
+| Laranja **NA Socorro** | Chave normalmente aberta (fronteira de transferência) |
+| Amarelo **Fora do normal / fase aberta** | Estado anormal vs `normal_status` |
+| Roxo **Bloqueio SCADA / LOTO** | Tag de bloqueio — manobra inibida |
+| Azul **Jusante afectado** | Clientes / rede a jusante impactados |
+
+### 7.4 Painel Circuito & Grafo (montante / foco / jusante)
+
+- **A montante** — caminho até a fonte / SE.  
+- **Equipamento em foco** — activo seleccionado (botão **Mapa**).  
+- **A jusante** — lista DJ / RL / CH / FU / TR… cada um com **Mapa**.  
+
+Isto materializa a **regra de ouro**: diagrama ↔ geografia.
+
+### 7.5 Do OMS para o Unifilar
+
+1. Na grelha OMS, abra o detalhe da ordem.  
+2. Clique **Ver no Unifilar**.  
+3. A guia ESQ selecciona a vista do equipamento (ou antecessor) e destaca o nó.
+
+### 7.6 SLD profissional (laboratório)
+
+Para diagramas densos com progressive disclosure (primários/secundários, bay SE, VIP):
+
+`http://192.168.0.100:8088/sld-harness.html`
+
+![SLD profissional](../assets/portfolio/28-sld-unifilar-profissional.png)
+
+Controlos típicos no harness:
+
+- Destacar caminho do foco  
+- Expandir ramais / mostrar NA  
+- Faixa bay da SE  
+- Contagem «N primários · M secundários ocultos»
+
+Spec completa: [`FRAMEWORK_DIAGRAMAS_UNIFILARES.md`](./FRAMEWORK_DIAGRAMAS_UNIFILARES.md).
 
 ---
 

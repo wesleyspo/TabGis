@@ -181,4 +181,5 @@ Antes de avançar qualquer linha de código de novas funcionalidades, o diagnós
 | 2026-11-27 | **Pós-roadmap (OMS / Limpar UX)** | `.oms-filter__clear` com pointer + highlight; confirmação antes de limpar filtros; i18n `54_`. | **Não reabre etapas 0–6.** Corrige cursor bloqueado herdado de `.mock-btn`. |
 | 2026-11-27 | **Pós-roadmap (Docs / Portfólio)** | README raiz + `PORTFOLIO_SHOWCASE` + `GETTING_STARTED` + 12 prints em `docs/assets/portfolio/` (`capture-portfolio.mjs`, URL LAN `192.168.0.100`). | **Não reabre etapas 0–6.** Propaganda / utilização do repositório. |
 | 2026-11-27 | **Pós-roadmap (Docs / Manual)** | `MANUAL_UTILIZACAO.md`; prints OMS/Camadas melhorados (`13`/`14`/`15c`/`17`); galeria README actualizada. | **Não reabre etapas 0–6.** Manual do operador + evidência visual. |
+| 2026-11-27 | **Pós-roadmap (Docs / Unifilar+Basemap)** | Manual ESQ detalhado; fotos satélite online Esri vs offline MBTiles/GeoSampa; SLD `28_`. | **Não reabre etapas 0–6.** Resposta a pedido de detalhe unifilar e mapas com fotos. |
 

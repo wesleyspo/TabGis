@@ -35,9 +35,16 @@ Sistema de **contingência / complementar** a Smallworld GE, ArcGis, Oracle Spat
 <p align="center"><em>OMS: grelha de ordens, detalhe CCC e mapa satélite com marcadores ▲.</em></p>
 
 <p align="center">
-  <img src="docs/assets/portfolio/13-mapa-camadas-satelite-rede.png" alt="Mapa com painel Camadas — satélite local e rede eléctrica" width="920"/>
+  <img src="docs/assets/portfolio/23-mapa-satelite-online-cheio.png" alt="Satélite online Esri" width="450"/>
+  &nbsp;
+  <img src="docs/assets/portfolio/21-mapa-satelite-offline-cheio.png" alt="Satélite offline MBTiles" width="450"/>
 </p>
-<p align="center"><em>Camadas: satélite MBTiles + segmentos de rede (domínio Energia) + calor OMS.</em></p>
+<p align="center"><em>Esquerda: satélite <strong>online</strong> (Esri). Direita: satélite <strong>offline</strong> (MBTiles local).</em></p>
+
+<p align="center">
+  <img src="docs/assets/portfolio/28-sld-unifilar-profissional.png" alt="Unifilar SLD profissional" width="920"/>
+</p>
+<p align="center"><em>Unifilar didático (SLD v3.12) — tronco, bay SE, ramais colapsáveis.</em></p>
 
 | Módulo | Captura |
 | :---: | :---: |
