@@ -14,10 +14,20 @@
 
 ---
 
+## Portfólio e propaganda
+
+| Documento | Conteúdo |
+|-----------|----------|
+| [**README na raiz**](../README.md) | Vitrine GitHub: hero, galeria de prints, stack, arranque |
+| [PORTFOLIO_SHOWCASE.md](./mds/PORTFOLIO_SHOWCASE.md) | Narrativa completa módulo a módulo + capturas em `docs/assets/portfolio/` |
+| [GETTING_STARTED.md](./mds/GETTING_STARTED.md) | Clone → Docker → UI no **IP do servidor** (notebook ≠ localhost) |
+| Prints PNG | [`assets/portfolio/`](./assets/portfolio/) — regenerar com `e2e/capture-portfolio.mjs` |
+
 ## Arranque rápido
 
 | Documento | Conteúdo |
 |-----------|----------|
+| [GETTING_STARTED.md](./mds/GETTING_STARTED.md) | **Primeiro contacto** com o repositório e a POC |
 | [CONTEXT_STATE.md](./mds/CONTEXT_STATE.md) | Estado da stack, portas, SQL, frontend, API — **fonte operacional** |
 | [ROADMAP_ETAPAS_GATEKEEPER.md](./mds/ROADMAP_ETAPAS_GATEKEEPER.md) | **Plano Diretor em Etapas (Etapa 0 a 6)** com travas Gatekeeper (impede pulo de etapas) |
 | [FRAMEWORK_DIAGRAMAS_UNIFILARES.md](./mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md) | **Entregável Principal:** Especificação funcional e técnica do Framework Didático de Diagramas de Rede e Unifilares (Multi-Utilities + Contingência Smallworld/Oracle/SCADA) |

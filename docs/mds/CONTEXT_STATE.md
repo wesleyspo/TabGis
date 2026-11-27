@@ -4,7 +4,7 @@
 > Este ficheiro é a fonte de verdade do estado operacional do TabGis.
 > Actualize-o sempre que um componente mudar de estado.
 
-**Última actualização de retoma:** 2026-11-27 — **Limpar filtros: hover activo + confirmação.**
+**Última actualização de retoma:** 2026-11-27 — **Documentação portfólio + prints (`docs/assets/portfolio/`).**
 
 ---
 
@@ -29,6 +29,12 @@
 | **Trabalho local** | Massa densa `MV_D1_*`/`MV_D2_*` (100+100) + 4 NA; vistas `mv_dense_circuito_norte/sul`; WO religadas |
 | **Contagens GIS (aprox.)** | ~680 equipamentos · ~265 spans · consumidores+MD · 8 vistas schematic |
 | **Próximo foco sugerido** | `autorizo recreate da API` p/ `--watch`; `vendor-leaflet.sh` quando DNS voltar |
+
+### Entregas recentes (sessão 2026-11-27 — Docs portfólio / propaganda)
+
+- README raiz com galeria; `docs/mds/PORTFOLIO_SHOWCASE.md` + `GETTING_STARTED.md` (acesso via **IP do servidor**, não localhost do notebook).
+- 12 capturas PNG em `docs/assets/portfolio/` geradas com `e2e/capture-portfolio.mjs` (`TABGIS_BASE_URL=http://192.168.0.100:8088`).
+- Índice `docs/README.md` actualizado (secção Portfólio).
 
 ### Entregas recentes (sessão 2026-11-27 — Limpar filtros UX)
 

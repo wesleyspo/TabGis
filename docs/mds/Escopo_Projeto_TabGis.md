@@ -33,3 +33,9 @@ TabGis e uma plataforma web para gestao operacional de redes de utilities com in
 ## Fonte de estado
 Estado operacional detalhado: `docs/mds/CONTEXT_STATE.md`.
 Marcos entregues: `docs/mds/MILESTONES.md`.
+
+## Portfólio e demonstração
+- Vitrine GitHub: `README.md` (raiz) com galeria de ecrãs.
+- Narrativa visual: `docs/mds/PORTFOLIO_SHOWCASE.md`.
+- Arranque (IP do servidor, não localhost do notebook): `docs/mds/GETTING_STARTED.md`.
+- Capturas: `docs/assets/portfolio/*.png`.
