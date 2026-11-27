@@ -113,6 +113,9 @@ const map = L.map("map", {
   maxBounds: homeBounds, // Limita o arrasto e o zoom out para esta BBOX
   maxBoundsViscosity: 1.0 // Torna os limites "rígidos", o ecrã não foge
 });
+/** Exposto p/ Playwright / harness (portfólio, E2E). */
+window.__tabgisMap = map;
+
 
 /** Mínimo absoluto (L.map); o indicador % e `setMinZoom` nunca ficam abaixo disto. */
 const MAP_ORIG_MIN_ZOOM = map.getMinZoom();

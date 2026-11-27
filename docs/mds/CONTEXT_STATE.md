@@ -4,7 +4,7 @@
 > Este ficheiro é a fonte de verdade do estado operacional do TabGis.
 > Actualize-o sempre que um componente mudar de estado.
 
-**Última actualização de retoma:** 2026-11-27 — **Documentação portfólio + prints (`docs/assets/portfolio/`).**
+**Última actualização de retoma:** 2026-11-27 — **Manual de utilização + prints OMS/Camadas melhorados.**
 
 ---
 
@@ -30,10 +30,15 @@
 | **Contagens GIS (aprox.)** | ~680 equipamentos · ~265 spans · consumidores+MD · 8 vistas schematic |
 | **Próximo foco sugerido** | `autorizo recreate da API` p/ `--watch`; `vendor-leaflet.sh` quando DNS voltar |
 
+### Entregas recentes (sessão 2026-11-27 — Manual + prints OMS/Camadas)
+
+- [`MANUAL_UTILIZACAO.md`](./MANUAL_UTILIZACAO.md): guia do operador (sessão, Camadas, OMS, MWM, ESQ, fluxos).
+- Recaptura portfolio: satélite+rede (`13`/`14`), ordem seleccionada+marcadores (`17`), grelha superior (`15c`); script `e2e/capture-portfolio.mjs` + `window.__tabgisMap`.
+
 ### Entregas recentes (sessão 2026-11-27 — Docs portfólio / propaganda)
 
 - README raiz com galeria; `docs/mds/PORTFOLIO_SHOWCASE.md` + `GETTING_STARTED.md` (acesso via **IP do servidor**, não localhost do notebook).
-- 12 capturas PNG em `docs/assets/portfolio/` geradas com `e2e/capture-portfolio.mjs` (`TABGIS_BASE_URL=http://192.168.0.100:8088`).
+- Capturas PNG em `docs/assets/portfolio/` geradas com `e2e/capture-portfolio.mjs` (`TABGIS_BASE_URL=http://192.168.0.100:8088`).
 - Índice `docs/README.md` actualizado (secção Portfólio).
 
 ### Entregas recentes (sessão 2026-11-27 — Limpar filtros UX)

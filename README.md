@@ -29,18 +29,27 @@ Sistema de **contingência / complementar** a Smallworld GE, ArcGis, Oracle Spat
 
 ## Galeria (POC ao vivo)
 
+<p align="center">
+  <img src="docs/assets/portfolio/17-oms-ordem-seleccionada-mapa.png" alt="OMS — ordem seleccionada, grelha e mapa com marcadores" width="920"/>
+</p>
+<p align="center"><em>OMS: grelha de ordens, detalhe CCC e mapa satélite com marcadores ▲.</em></p>
+
+<p align="center">
+  <img src="docs/assets/portfolio/13-mapa-camadas-satelite-rede.png" alt="Mapa com painel Camadas — satélite local e rede eléctrica" width="920"/>
+</p>
+<p align="center"><em>Camadas: satélite MBTiles + segmentos de rede (domínio Energia) + calor OMS.</em></p>
+
 | Módulo | Captura |
 | :---: | :---: |
-| **Início / Mapa** | **OMS — Ordens + filtros** |
-| <img src="docs/assets/portfolio/01-inicio-mapa.png" width="420" alt="Mapa inicial"/> | <img src="docs/assets/portfolio/03-oms-ordens-filtros.png" width="420" alt="Grelha OMS"/> |
+| **OMS — grelha** | **Mapa zoom rede** |
+| <img src="docs/assets/portfolio/15c-oms-ordens-metade-superior.png" width="420" alt="Grelha OMS"/> | <img src="docs/assets/portfolio/14-mapa-zoom-rede-vias.png" width="420" alt="Zoom rede"/> |
 | **OMS — Chamadas** | **MWM — Equipas** |
 | <img src="docs/assets/portfolio/04-oms-chamadas.png" width="420" alt="Chamadas OMS"/> | <img src="docs/assets/portfolio/05-mwm-equipas.png" width="420" alt="MWM"/> |
-| **ESQ — Unifilar + grafo** | **SLD Harness v3.12** |
+| **ESQ — Unifilar** | **SLD Harness v3.12** |
 | <img src="docs/assets/portfolio/06-esq-unifilar.png" width="420" alt="ESQ"/> | <img src="docs/assets/portfolio/11-sld-harness.png" width="420" alt="SLD"/> |
-| **TOP — Rede & Topologia** | **Camadas do mapa** |
-| <img src="docs/assets/portfolio/08-topologia.png" width="420" alt="TOP"/> | <img src="docs/assets/portfolio/12-camadas-mapa.png" width="420" alt="Camadas"/> |
 
-Mais detalhe narrado módulo a módulo: **[docs/mds/PORTFOLIO_SHOWCASE.md](./docs/mds/PORTFOLIO_SHOWCASE.md)**
+**Manual de utilização:** [`docs/mds/MANUAL_UTILIZACAO.md`](./docs/mds/MANUAL_UTILIZACAO.md)  
+**Showcase:** [`docs/mds/PORTFOLIO_SHOWCASE.md`](./docs/mds/PORTFOLIO_SHOWCASE.md)
 
 ---
 
@@ -136,6 +145,7 @@ TABGIS_BASE_URL=http://192.168.0.100:8088 \
 
 | Documento | Uso |
 | :--- | :--- |
+| [**MANUAL_UTILIZACAO**](./docs/mds/MANUAL_UTILIZACAO.md) | Manual do operador: OMS, Camadas, ESQ, fluxos |
 | [**PORTFOLIO_SHOWCASE**](./docs/mds/PORTFOLIO_SHOWCASE.md) | Propaganda / portfólio com prints e narrativa |
 | [**GETTING_STARTED**](./docs/mds/GETTING_STARTED.md) | Como clonar, subir e navegar a POC |
 | [**CONTEXT_STATE**](./docs/mds/CONTEXT_STATE.md) | Estado operacional actual (fonte de verdade) |

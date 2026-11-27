@@ -180,4 +180,5 @@ Antes de avançar qualquer linha de código de novas funcionalidades, o diagnós
 | 2026-11-27 | **Pós-roadmap (OMS / Multi-select + Chamadas)** | Multi-selecção Org/Base/Estado/Tipo (OMS) + filtros MWM; subnav Ordens/Chamadas; `GET /api/oms/calls` sobre `work_order_complaint` (schema `oms.call` canónico vazio); i18n `53_`. | **Não reabre etapas 0–6.** Gestão de chamadas na POC; recreate API pendente p/ rota viva. |
 | 2026-11-27 | **Pós-roadmap (OMS / Limpar UX)** | `.oms-filter__clear` com pointer + highlight; confirmação antes de limpar filtros; i18n `54_`. | **Não reabre etapas 0–6.** Corrige cursor bloqueado herdado de `.mock-btn`. |
 | 2026-11-27 | **Pós-roadmap (Docs / Portfólio)** | README raiz + `PORTFOLIO_SHOWCASE` + `GETTING_STARTED` + 12 prints em `docs/assets/portfolio/` (`capture-portfolio.mjs`, URL LAN `192.168.0.100`). | **Não reabre etapas 0–6.** Propaganda / utilização do repositório. |
+| 2026-11-27 | **Pós-roadmap (Docs / Manual)** | `MANUAL_UTILIZACAO.md`; prints OMS/Camadas melhorados (`13`/`14`/`15c`/`17`); galeria README actualizada. | **Não reabre etapas 0–6.** Manual do operador + evidência visual. |
 

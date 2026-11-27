@@ -19,6 +19,7 @@
 | Documento | Conteúdo |
 |-----------|----------|
 | [**README na raiz**](../README.md) | Vitrine GitHub: hero, galeria de prints, stack, arranque |
+| [MANUAL_UTILIZACAO.md](./mds/MANUAL_UTILIZACAO.md) | **Manual do operador** (OMS, Camadas, mapa, ESQ, fluxos tipicos) |
 | [PORTFOLIO_SHOWCASE.md](./mds/PORTFOLIO_SHOWCASE.md) | Narrativa completa módulo a módulo + capturas em `docs/assets/portfolio/` |
 | [GETTING_STARTED.md](./mds/GETTING_STARTED.md) | Clone → Docker → UI no **IP do servidor** (notebook ≠ localhost) |
 | Prints PNG | [`assets/portfolio/`](./assets/portfolio/) — regenerar com `e2e/capture-portfolio.mjs` |

@@ -50,6 +50,10 @@ Posicionamento: **sistema de contingência (Shadow OMS/GIS) ou complementar** a 
 
 ### 3.3 Grelha de ordens e filtros
 
+![OMS grelha detalhada](../assets/portfolio/15c-oms-ordens-metade-superior.png)
+
+![OMS ordem + mapa](../assets/portfolio/17-oms-ordem-seleccionada-mapa.png)
+
 ![OMS filtros](../assets/portfolio/03-oms-ordens-filtros.png)
 
 - Colunas configuráveis (menu de contexto no cabeçalho; prioridade em `localStorage`)  
@@ -119,9 +123,12 @@ Posicionamento: **sistema de contingência (Shadow OMS/GIS) ou complementar** a 
 
 ### 3.11 Camadas do mapa
 
-![Camadas](../assets/portfolio/12-camadas-mapa.png)
+![Camadas + satélite + rede](../assets/portfolio/13-mapa-camadas-satelite-rede.png)
 
-- Fundo satélite / offline, rede técnica, limites, calor OMS, domínio multi-utility
+![Zoom rede / vias](../assets/portfolio/14-mapa-zoom-rede-vias.png)
+
+- Fundo satélite local (MBTiles), segmentos `network_span` (domínio Energia), calor OMS, limites municipais  
+- Manual passo a passo: [`MANUAL_UTILIZACAO.md`](./MANUAL_UTILIZACAO.md)
 
 ---
 
