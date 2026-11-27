@@ -4,7 +4,7 @@
 > Este ficheiro é a fonte de verdade do estado operacional do TabGis.
 > Actualize-o sempre que um componente mudar de estado.
 
-**Última actualização de retoma:** 2026-11-12 — **Estruturação de Contexto para IA, Agentes Especialistas Nomeados, Especificação do Framework Didático de Diagramas e Unifilares (Multi-Utilities & Contingência Smallworld/Oracle/SCADA) e Plano Diretor Stage-Gatekeeper (Etapas 0 a 6)**.
+**Última actualização de retoma:** 2026-11-27 — **Limpar filtros: hover activo + confirmação.**
 
 ---
 
@@ -26,7 +26,138 @@
 | **Último marco commitado** | **M5b** — rotas encaixadas em vias OSM + marcadores OMS (triângulo + «!») |
 | **Versão Git** | `v0.1.0-24-g51f0376` — branch `main` (push origin/main) |
 | **Stack Docker** | Assumida operacional em `homeserver:8088` (`infra/docker-compose.yml`) |
-| **Trabalho local** | M5b (código + docs); L2 PATCH `/api/mwm/displacements/:id`; L4 PATCH `/api/teams/:id` (última posição); L1 decisão em `OPERATIONS_MWM.md` §6 |
+| **Trabalho local** | Massa densa `MV_D1_*`/`MV_D2_*` (100+100) + 4 NA; vistas `mv_dense_circuito_norte/sul`; WO religadas |
+| **Contagens GIS (aprox.)** | ~680 equipamentos · ~265 spans · consumidores+MD · 8 vistas schematic |
+| **Próximo foco sugerido** | `autorizo recreate da API` p/ `--watch`; `vendor-leaflet.sh` quando DNS voltar |
+
+### Entregas recentes (sessão 2026-11-27 — Limpar filtros UX)
+
+- Botão **Limpar** (OMS/MWM): override `.mock-btn.oms-filter__clear` (cursor pointer por cima de `.mock-btn`); hover/focus destacam; clique pede confirmação (`UI_OP_FILTER_CLEAR_CONFIRM`); i18n `54_`.
+
+### Entregas recentes (sessão 2026-11-27 — OMS multi-select + Chamadas)
+
+- Filtros **Org / Base / Estado / Tipo** (OMS) e **Org / Tipo / Estado / Zona / Skill** (MWM) em **multi-selecção** (checkboxes em dropdown).
+- Subnav OMS **Ordens | Chamadas**: grelha de gestão sobre `operations.work_order_complaint` via `GET /api/oms/calls` (canónico `oms.call` existe no schema, **0** linhas; POC activa = **13** reclamações).
+- i18n `53_oms_calls_multiselect_i18n.sql` (aplicado). **Pendente:** recreate API (`autorizo recreate da API`) para o processo Node carregar a rota `/api/oms/calls` (ficheiro já montado; contentor ainda sem `--watch`).
+
+### Entregas recentes (sessão 2026-11-27 — OMS filtros + tabs topbar)
+
+- Tabs **OMS · MWM · …** na topbar **só com Operação aberta** (`hidden` + sync); filtros **por ecrã**: OMS (Org/Início/Prio/Base/Estado/Tipo) e MWM (Org/Tipo/Estado/Zona/Skill); restantes guias sem filtros.
+- i18n `52_`.
+
+### Entregas recentes (sessão 2026-11-27 — OMS mapa selecção + marcadores)
+
+- Clique **Mapa** / linha: selecção limpa (1 seta + anel amarelo); OS no mesmo ponto são **separadas** (offset circular) para não empilhar ▲.
+- Triângulo OMS **▲** (~+20%); **vermelho** = interrupção; **verde** = com energia; **Nº** abaixo; demais OS atenuadas quando há selecção.
+- i18n `51_oms_map_marker_i18n.sql`.
+
+### Entregas recentes (sessão 2026-11-27 — OMS Grid v2)
+
+- Motor `frontend/omsGridColumns.js`: prioridade/visibilidade em `localStorage`, cabimento por largura (`ResizeObserver`), menu de contexto no cabeçalho.
+- Colunas pinadas **Mapa** + **Código**; **Folha** só se couber (duplo-clique continua a abrir a folha).
+- Ícones: **telefone vermelho** = reclamações/chamadas; **telefonista (headset)** = callback humano; silhueta = clientes; bandeira = prioridade.
+- i18n `infra/sql/50_oms_grid_columns_i18n.sql` (aplicado).
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.12.1 contingência Leaflet + legend)
+
+- Bridge `frontend/vendor/leaflet-offline-bridge.js` após CDN (Operação/ESQ sem unpkg); E2E usa o mesmo ficheiro.
+- Legenda SLD por domínio (água/gás/telecom/energia); domain smoke asserts glyphs + legend.
+- Script `infra/scripts/vendor-leaflet.sh` (pendente DNS); módulo **v3.12.1**; E2E **10/10 PASS**.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.12 glyphs + OMS ESQ E2E + watch)
+
+- Glyphs dedicados OLT / ERP / CTO + fontes ETA / City Gate (`symbols.js`); kinds primários multi-utility; i18n `49_`.
+- `TabGisActivateOperacaoTab` abre painel + guia; tab-bar scroll horizontal; TDZ `esqLastDetail` corrigido.
+- E2E OMS ESQ + «Ir para o Mapa» (`sld_golden_rule`) com stub Leaflet offline (`e2e/helpers/leafletOfflineStub.js`) quando unpkg falha por DNS.
+- Compose API: `command: [node --watch server.js]` + `infra/scripts/reload-api-light.sh` (recreate ainda pendente de autorização).
+- Módulo **v3.12.0**; E2E SLD **10/10 PASS**.
+
+### Entregas recentes (sessão 2026-11-26 — API recreate + volumes)
+
+- Recreate autorizado `infra-api-1`: mounts ro `backend/server.js` + `backend/lib` activos; MD5 host=contentor; VIP 36 + `Hospital POC-VIP`; unit enrich 6/6.
+- Nota: alteração em ficheiros montados ainda exige **reload do processo Node** (require cache); já não precisa de `docker cp`.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.11 geo + multi-utility QA + CI)
+
+- Regra de ouro no harness/OMS: `bindGeoGoldenRule` + `png-geo-bar` / «Ir para o Mapa»; E2E `sld_golden_rule.spec.ts`.
+- Kinds multi-utility (`valve`/`regulator`/`cto`/`splitter`/`splice`); asserts smoke por domínio; i18n `48_`.
+- `voltage_kv` nos feeders bay (`47_`); compose API com bind mounts `server.js`+`lib`.
+- CI GitHub: job `sld-e2e` (compose + Playwright 3 specs); módulo **v3.11.0**; E2E **9/9 PASS**.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.10 bay cells + domain smoke)
+
+- Células de bay (`.png-bay-cell` / `--active`) por saída AL + kV; i18n `46_`.
+- E2E `sld_domain_smoke.spec.ts` (water/gas/telecom demos + bay cells); electric 3 specs; **7/7 PASS**.
+- SQL `45_vip_canonical_names.sql` → tip `VIP N · Hospital POC-VIP`; módulo **v3.10.0**.
+
+### Entregas recentes (sessão 2026-11-26 — domain-qa-testers + VIP samples)
+
+- Skill [`.agents/skills/domain-qa-testers/`](../../.agents/skills/domain-qa-testers/SKILL.md): personas `qa-electric` / `qa-water` / `qa-gas` / `qa-telecom` + `test-matrix.md`; registado em `AI_CONTEXT_AND_AGENTS.md`.
+- Reload autorizado `infra-api-1`: `critical_sample_names` live (ex. SE Norte VIP 36 + amostras Hospital…).
+- Bay hops só DJ/RL (v3.9.1); CH/LOTO fora da cadeia bay.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.9 bay chain / VIP tip)
+
+- Bay SE: cadeia feeder→DJ/RL (`collectBayExitChain`, tier `bay-hop`); promote via overlay HTML `.png-bay-actions`.
+- Tooltip VIP (`data-tip-vip` + `UI_PNG_TIP_VIP`); rollup `critical_sample_names`; SQL `44_sld_vip_tip_i18n.sql`.
+- Módulo **v3.9.0** → **v3.9.1**.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.8.2 bay promote / VIP live)
+
+- Reload autorizado `infra-api-1`: VIP rollup live (`mv_dense_circuito_norte` SE = **36** críticos).
+- Bay multi-feeder em `mv_real_se_centro` (AL-Leste/Oeste/Centro): marcador seleccionado + «Usar como tronco» nas saídas; harness com re-render/`data-png-preferred`.
+- E2E `sld_energy_dense` **3/3 PASS** (Docker Playwright 1.59.1); módulo **v3.8.2**.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.8 bay / VIP / harness)
+
+- Faixa bay SE (`bayBus`/`bayExits`, toggle toolbar); SQL `43_consumer_critical_vip.sql` (`is_critical`, 36 POC-MD VIP); rollup `total_critical_consumers_downstream`; chips/badge VIP cadastral; harness `/sld-harness.html`; E2E 3 estados + screenshots; módulo **v3.8.0**.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.7 promover tronco / VIP-OS)
+
+- `preferredSpineNodeId` + botão «Usar como tronco» / «Restaurar tronco automático»; `buildPrimarySpine(preferId)`.
+- Chips com `OS`/★ (ordens abertas / carga ≥20); badge OS em secundário expandido; SQL `42_sld_promote_spine_i18n.sql`; E2E `sld_energy_dense` cobre promote/scroll/bay/tie; módulo **v3.7.0**.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.6 NA peer / forks / âncora)
+
+- SQL idempotente `infra/sql/41_tie_peer_feeder_props.sql` (`tie_local_feeder`/`tie_peer_feeder` nos nós NA das vistas densas) + i18n `UI_PNG_TIE_PANEL` / `UI_PNG_FORK_SPINE`.
+- Painel NA usa metadado canónico; mini-spine `fork-spine` (até 3 hops + trilho); `PNG.scrollToFocusOrAlert` no bind da toolbar; E2E `sld_energy_dense.spec.ts`; módulo **v3.6.0**.
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.5 visual P1)
+
+- Degraus entre ramais (`bayGapY` + `png-bay-marker`); halo/badge **LOTO**/**ABERTO**; chips agregam hold/open/abnormal; painel `png-tie-panel` (origem↔destino); semantic zoom da spine; módulo **v3.5.0**.
+
+### Entregas recentes (sessão 2026-11-26 — Recomendações especialistas longas)
+
+- Skill `energy-unifilar-sld-specialist`: fecho deixa de aceitar one-liners; formato 3–6 itens com parágrafo (problema / IEC-COI / código / aceite).
+- Novo [`recommendations-backlog.md`](../../.agents/skills/energy-unifilar-sld-specialist/recommendations-backlog.md) (degraus de ramal, halo LOTO, chips com risco, painel NA, escala da spine, Playwright, bay SE).
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.4 visualização)
+
+- **Spine:** em bifurcação continua pelo filho primário com maior profundidade eléctrica (`pickSpineContinuation`).
+- **Layout:** ramais expandidos abaixo do nó (reflow Y) — sem sobrepor o tronco; coluna lateral mais afastada; forks fora da spine anotados.
+- **Render:** trilho vertical do alimentador; labels A–D/clientes só em foco, anomalia, LOTO, SE ou DJ (resto no tooltip); módulo **v3.4.0**.
+
+### Entregas recentes (sessão 2026-11-26 — Skill especialista Unifilar Energia)
+
+- **Novo skill** [`.agents/skills/energy-unifilar-sld-specialist/`](../../.agents/skills/energy-unifilar-sld-specialist/SKILL.md): leis L1–L10 (fluxo, primário/secundário, zero setas/diagonais NA, IEC OSS, regra de ouro geo), referência de pesquisa SLD, checklist visual, `TRAINING.md` exaustivo, scripts `visual_qa_sld.py` / `.mjs` (estático + PostGIS read-only).
+- **QA treino:** `mv_dense_circuito_norte/sul` → **PASS** (105 nós; primary=21 secondary=84; spine=17; 4 NA/`tie_open`; sem markers no `route.js`).
+- Fecho de entrega **obriga** bloco «Recomendações de melhoria» P0/P1/P2.
+- Ligado a `unifilar-diagram-framework` e `AI_CONTEXT_AND_AGENTS.md` (Camada 2).
+
+### Entregas recentes (sessão 2026-11-26 — SLD v3.3 camadas / progressive disclosure)
+
+- Unifilar deixou de desenhar os ~105 nós de uma vez (poluição). Agora: **tronco primário** (SE→DJ→RL→CH) + chips `▸ N ramais · M eq`; secundários (CH→FU→TR) só ao expandir; NA opcional; routing vertical sem setas/diagonais. Refs: hierarchy-focused SLD + progressive disclosure. Módulo **v3.3.0** (`classify.js`, i18n `40_`).
+
+### Entregas recentes (sessão 2026-11-26 — Massa densa 2×100 + Unifilar IEC v3.1)
+
+- **`infra/sql/39_dense_mv_two_circuits_100.sql`:** SE partilhada + **AL-Norte-Dense** / **AL-Sul-Dense** (~100 eq cada: DJ, RL, CH, FU, TR + derivações); **4 chaves NA** (`MV_DNA_*`); spans `NET_MD_*` encaixados em vias; consumidores POC-MD; vistas `mv_dense_circuito_norte` / `_sul` (~105 nós); **400 ordens** com `equipment_code`/`feeder_code`/`focus_*` ao longo dos trafos densos.
+
+### Entregas recentes (sessão 2026-11-26 — Unifilar SLD profissional IEC v3.1)
+
+- **`frontend/modules/primary-network-graph/symbols.js`:** glyphs OSS inspirados em IEC 60617 (disjuntor ×, seccionador aberto/fechado, religador R+arco, fusível, trafo 2 círculos, fonte SE, alimentador, NA, LOTO).
+- **Layout:** tronco montante → foco → barramento → **filhos directos** com cadeia vertical ≤3 hops (ex. CH→FU→TR); evita «sopa» de todos os descendentes.
+- **UI:** legenda de símbolos, etiquetas Tipo/Nome/Clientes/A–D, tooltip com Tipo (`38_primary_graph_iec_symbols_i18n.sql`).
+- **Docs:** `MODULE_PRIMARY_NETWORK_GRAPH.md` v3.1.0; Gatekeeper pós-roadmap actualizado.
 
 ### Entregas recentes (sessão 2026-11-12 — Refinamento Interativo: Grafo da Rede Primária, Caminho de Rede & Interligação Total)
 
@@ -247,6 +378,8 @@ Script de geração: `infra/scripts/setup_municipios_alvo_sp.sh`
 | `infra/sql/28_trace_module_i18n.sql` | Traduções UI do modo Trilha | ESQ Trace |
 | `infra/sql/29_gis_unifilar_operational_metadata.sql` | Etapa 1: `ref.equipment_type` expandido (religador, chave NF, chave NA socorro, disjuntor, fusível), `ref.monitoring_status` (Tag SCADA/LOTO), massa com estados normais vs anormais | `docs/mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md` |
 | `infra/sql/30_multi_utility_views_water_gas_telecom.sql` | Etapa 6: Tipos `ref.equipment_type`, ativos `gis.equipment` e vistas `schematic.network_view` completas para Água (`demo_water_adutora`), Gás (`demo_gas_citygate`) e Telecom FTTH (`demo_telecom_ftth`) | `docs/mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md` |
+| `infra/sql/32_network_spans_on_vias_multi_domain.sql` | Malha `NET_VIA_DEMO_*` encaixada em `landbase.vias_alvo_sp` (electric/water/gas/telecom) + rematerialização TopoGeometry | `docs/mds/TOPOLOGY_NATIVE_POSTGIS.md` |
+| `infra/sql/33_network_topology_domain_ui_i18n.sql` | Traduções da guia TOP e filtro de domínio nas Camadas | guia **Rede & Topologia** |
 | `infra/scripts/apply_poc_test_mass.sh` | Executa o SQL 14 contra o contentor `db` (`psql`) | — |
 | `infra/scripts/repair_geosampa_mbtiles.py` | Reparação incremental do MBTiles GeoSampa (só tiles em falta na tabela `tiles`) | `docs/mds/GeoSampa_offline_tecnico.md` |
 | `infra/scripts/repair_geosampa_offline_mbtiles.sh` | Wrapper venv para a reparação; típico em background: `nohup … >> /tmp/geosampa_repair.log &` | `docs/mds/GeoSampa_offline_operacao.md` |
@@ -337,6 +470,7 @@ docker compose -f infra/docker-compose.yml restart tileserver web
 - **Classe** `.app.has-left-panel` no contentor raiz; `aside#left-panel` + `#map` dentro de `.split-main-row`.
 - **Ordem das guias (tab bar):** 1) **OMS**, 2) **MWM**, 3) **DMS**, 4) **IND**, 5) **SMT**, 6) **ESQ** (esquemático: modo **Trilha** via `GET /api/trace/path?from=&to=` — chaves, pai/filho, precedência — e modo **Unifilar** via `GET /api/schematic/views*`; hierarquia complementar `GET /api/schematic/hierarchy`; edição `PATCH .../nodes/:nodeId`; botão **Ir para o mapa** por hop/nó; doc `docs/mds/MODULE_TRACE.md`), 7) **TMP** (clima: cartões Open-Meteo + opcional **radar RainViewer** e **círculo de referência** no mapa Leaflet, controlos na própria guia), 8) **AUD**. A guia **Utilizadores** foi **retirada da barra**: a gestão de `security.users` passou para **Configurações → Gerenciar utilizadores** (modal). OMS consome `/api/work-orders` (e folha); utilizadores consomem `/api/users` a partir desse modal.
 - **Cabeçalho do painel:** sem linha separada «Operação»; primeira linha = grelha de guias + botão fechar (`.operacao-top`).
+- **Exclusividade por guia (2026-11-25):** `activateOperacaoTab(id)` + `hidden`/`aria-hidden` nos `.operacao-panel`; overlays Leaflet só da guia activa (`workOrderMarkersGroup`/`omsAggregateMarkersGroup`/`omsHeatLayer` → OMS; rotas MWM → MWM; `schematicCircuitMapGroup` → ESQ; clima → TMP). Botão «Exibir/Ocultar equipes em rota» vive na guia **MWM**. Detalhe CCC (`#oper-detail-body`) repõe placeholder por aba ao mudar de guia (evita ordem por cima de equipas/auditoria).
 - **Conteúdo:** tabelas e detalhe de ordens (OMS), equipas/rotas demo (MWM), política de auditoria (AUD); textos com `data-i18n` (prefixo `UI_OP_*`). **Mapa OMS (zoom detalhe):** ocorrências em **triângulo com «!»** — cor **verde → vermelho** conforme prioridade (`workOrderSeverityLevel` / `priority_score`).
 - **Tipos de domínio (`ref.*`):** não há guia no painel; edição de `label_en` / `label_pt` (códigos fixos) em **Configurações → Tipos de domínio (ref)** com **`GET`/`PUT /api/ref/types`** (ambiente dev sem autenticação por rota).
 - **`SECURITY_ENFORCE=1`:** rotas OMS, MWM, AUD, ESQ e **topologia** (`/api/topology/*`, privilégio **`module.oms`**) e outras com `ensurePrivilege` devolvem **401/403** sem utilizador válido ou sem privilégio (ex.: **`module.esq`** para esquemático).
@@ -355,7 +489,7 @@ docker compose -f infra/docker-compose.yml restart tileserver web
 
 ### Camadas alvo — zoom e toggles
 
-- **Rede técnica:** toggle **«Segmentos lineares da rede»** (`#network_span_layer`) liga a camada WMS `base_sp:v_network_span_wms` (estilo `gis_network_span`); botão **«Desenhar segmento»** (`#network_span_draw_btn`) cria vértices no mapa e grava com `POST /api/topology/spans` (código auto se omitido); GetFeatureInfo inclui a camada; i18n `UI_LAYER_*NETWORK*` / `UI_NETWORK_SPAN_DRAW_*`; E2E cobre toggle WMS e desenho.
+- **Rede técnica / domínio TOP:** toggle **«Segmentos lineares da rede»** (`#network_span_layer`) + filtro **Domínio** (`#network-domain-filter`, CQL `utility_domain`); SLD `gis_network_span` com cores por domínio (energia laranja, água azul, gás tracejado âmbar, telecom tracejado violeta). Guia Operação **Rede & Topologia** (`data-tab="top"`) lista segmentos, meta `tabgis_utilities_topo` e «Ver rede no mapa» (liga vias + malha). Seed `32_` ≈20 km encaixados nas vias OSM no centro SP. API: `GET /api/topology/spans?utility_domain=electric|water|gas|telecom`.
 - **Threshold:** zoom Leaflet **≥ 13** para vias (`VIAS_LAYER_MIN_ZOOM`); **≥ 12** para bairros («vista de detalhe»).
 - **Vias em zoom máximo (indicador ~100%):** camada WMS com `maxZoom` alinhado ao mapa (20), `tileSize` 512, pane `roads` (z-index acima de bairros); SLD `base_sp_vias_zoom_scales` com contornos escuros para legibilidade sobre satélite; ao aproximar zoom a camada **não** desmarca o toggle — repõe-se automaticamente quando `zoom ≥ 13`.
 - **Comportamento:** se a checkbox **Bairros** (`#bairros_alvo_sp`) está **marcada** em zoom ≥ 12, mostra-se `bairrosAlvoLayer` e remove-se `municipiosAlvoLayer` da vista (checkbox municípios-alvo desmarcada). Se **desmarcada**, mantêm-se municípios-alvo visíveis e bairros fora — útil para ver **rótulos de município** sem poluição dos bairros.
@@ -446,6 +580,10 @@ Para continuar o desenvolvimento neste repositório a partir de outro notebook:
 | 0 | Commit + push **M5b** e fixes mapa/OMS | — | ✅ commit `51f0376` + push |
 | 1 | Validar stack (`docker ps`, unitários, E2E smoke) após retoma | — | 🔶 Unitários 43 verdes; E2E a confirmar |
 | 2 | Actualizar `Database_Structure_Context.md` — mapa entidade↔API↔UI | Entidades | ✅ (secção 8) |
+| 3 | Isolar overlays mapa + painéis OMS/MWM/ESQ/AUD/TMP (sem sobreposição) | UX Operação | ✅ 2026-11-25 (`activateOperacaoTab`, `syncOperacaoMapOverlaysForTab`) |
+| 4 | Mapa de calor OMS (métricas agregadas) + proxy Open-Meteo `/api/weather/open-meteo` | OMS / TMP | ✅ |
+| 5 | Domínio Rede & Topologia sobre vias (seed `32_`, guia TOP, filtro `utility_domain`) | GIS / Topologia | ✅ 2026-11-25 |
+| 6 | Documentação funcional/técnica API + tabelas + cadastro estável; resolve OS→unifilar | Docs / API | ✅ `API_SYSTEM_FUNCTIONAL_TECHNICAL.md` + `views/by-equipment` |
 
 ### Logística
 

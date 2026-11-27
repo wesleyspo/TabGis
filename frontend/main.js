@@ -253,20 +253,42 @@ const networkSpanLayer = L.tileLayer.wms(geoserverWms, {
   version: "1.1.1",
 });
 
-/** Rotas MWM demo (abaixo dos marcadores OMS) */
+/** Rotas MWM demo (só no mapa com a guia Equipes activa e toggle ligado) */
 const mwmDemoCrewRoutesGroup = L.layerGroup();
 
 /** Rotas operacionais 48h (`operations.team_route`) */
 const mwmOperationalRoutesGroup = L.layerGroup();
 
-/** Agregados por município / bairro (zoom afastado) */
-const omsAggregateMarkersGroup = L.layerGroup().addTo(map);
+/** Agregados por município / bairro (zoom afastado) — só na guia OMS */
+const omsAggregateMarkersGroup = L.layerGroup();
 
-/** Marcadores de ordens (triângulo + «!»; verde = baixa prioridade, vermelho = alta) */
-const workOrderMarkersGroup = L.layerGroup().addTo(map);
+/** Marcadores de ordens (triângulo ▲ + «!» + Nº; vermelho = interrupção, verde = com energia) — guia OMS */
+const workOrderMarkersGroup = L.layerGroup();
 
-/** Grafo geográfico da rede primária ativa (arestas do circuito + nós/equipamentos e chaves NA) */
-const schematicCircuitMapGroup = L.layerGroup().addTo(map);
+/** Grafo geográfico da rede primária ativa — só na guia ESQ */
+const schematicCircuitMapGroup = L.layerGroup();
+
+/** Overlays de clima (TMP) — radar / círculo de referência */
+const weatherOverlayGroup = L.layerGroup();
+
+/** Guia activa do painel Operação (isola overlays do mapa e o detalhe CCC). */
+let activeOperacaoTab = "oms";
+
+/** Vista interna OMS: orders | calls (subnav Ordens / Chamadas). */
+let omsInnerView = "orders";
+
+/** Estado ESQ — declarado cedo (TDZ): `activateOperacaoTab` / placeholder CCC referenciam estes. */
+let esqDisplayMode = "ladder";
+let esqLastDetail = null;
+let esqFromEquipmentId = null;
+let esqToEquipmentId = null;
+let esqSelectedNodeId = null;
+let esqFilterAbnormalOnly = false;
+/** Overrides locais de manobra quando o contentor API corre imagem anterior sem rebuild. */
+const esqClientStateOverrides = new Map();
+
+/** Preferência do operador: mostrar rotas MWM quando a guia Equipes está activa. */
+let mwmRoutesOverlayWanted = true;
 
 /** Zoom: até 10 → rótulo município na agregação; até `OMS_ZOOM_AGGREGATE_MAX` → grelha espacial + calor. */
 const OMS_ZOOM_MUNICIPIO_MAX = 10;
@@ -686,6 +708,8 @@ let workOrderRowsById = new Map();
 
 /** Última resposta bruta da API (ordenação client-side). */
 let workOrdersListCache = [];
+/** Cache da grelha MWM para filtros por ecrã. */
+let teamsListCache = [];
 
 /** Estado da ordenação na grelha OMS. */
 const omsSortState = { key: null, dir: /** @type {'asc' | 'desc'} */ ("asc") };
@@ -1360,32 +1384,186 @@ function setOperDetailMapQuery(html, latlng) {
   if (typeof bindOperDetailCircuitGraphEvents === "function") {
     bindOperDetailCircuitGraphEvents(body);
   }
+  bindPrimaryGraphToolbar(body);
 }
 
-function renderOperDetailPlaceholder() {
+/**
+ * Placeholder do painel CCC conforme a guia activa (evita misturar ordem/equipa/ESQ/AUD).
+ * @param {string} [tabId]
+ */
+function renderOperDetailPlaceholder(tabId) {
   const body = operDetailBodyEl();
   if (!body) return;
-  setOperDetailHeadTitle(
-    uiText(
-      "UI_OP_DETAIL_TITLE",
-      "Circuito, Grafo da Rede Primária & Árvore (Montante / Jusante / NA)"
-    )
-  );
-  if (esqLastDetail && typeof renderOperDetailCircuitAndGraph === "function") {
+  const tab = tabId || activeOperacaoTab || "oms";
+  if (tab === "esq" && esqLastDetail && typeof renderOperDetailCircuitAndGraph === "function") {
+    setOperDetailHeadTitle(
+      uiText(
+        "UI_OP_DETAIL_TITLE",
+        "Circuito, Grafo da Rede Primária & Árvore (Montante / Jusante / NA)"
+      )
+    );
     renderOperDetailCircuitAndGraph(esqLastDetail, null);
     return;
   }
-  body.innerHTML = `<p class="mock-hint oper-detail-empty">${escapeHtml(
-    uiText(
-      "UI_OP_DETAIL_EMPTY",
-      "Selecione um equipamento no grafo, um circuito em Caminho de rede (ESQ), uma ordem OMS ou uma feição no mapa para inspecionar o grafo da rede primária, equipamentos a montante/jusante no trecho e toda a árvore do circuito com chaves NA de fronteira."
-    )
-  )}</p>`;
+  const byTab = {
+    oms: {
+      title: uiText("UI_OP_DETAIL_ORDER", "Ordem de serviço"),
+      hint: uiText(
+        "UI_OP_DETAIL_EMPTY_OMS",
+        "Seleccione uma ordem na grelha OMS para ver o detalhe operacional neste painel."
+      ),
+    },
+    mwm: {
+      title: uiText("UI_OP_DETAIL_TEAM", "Equipa em campo"),
+      hint: uiText(
+        "UI_OP_DETAIL_EMPTY_MWM",
+        "Seleccione uma equipa na grelha MWM para ver o detalhe e as rotas neste painel."
+      ),
+    },
+    aud: {
+      title: uiText("UI_OP_TAB_AUD", "Auditoria e conformidade"),
+      hint: uiText(
+        "UI_OP_DETAIL_EMPTY_AUD",
+        "A guia Auditoria lista o arquivo pré-delete e o diário de eventos. O detalhe CCC fica livre para consultas ao mapa."
+      ),
+    },
+    top: {
+      title: uiText("UI_OP_TOP_TITLE", "Rede & Topologia"),
+      hint: uiText(
+        "UI_OP_DETAIL_EMPTY_TOP",
+        "Seleccione um segmento na grelha ou use «Ver rede no mapa». Domínio filtrável por utility_domain (Energia, Água, Gás, Telecom)."
+      ),
+    },
+    esq: {
+      title: uiText(
+        "UI_OP_DETAIL_TITLE",
+        "Circuito, Grafo da Rede Primária & Árvore (Montante / Jusante / NA)"
+      ),
+      hint: uiText(
+        "UI_OP_DETAIL_EMPTY",
+        "Selecione um equipamento no grafo, um circuito em Caminho de rede (ESQ), uma ordem OMS ou uma feição no mapa para inspecionar o grafo da rede primária, equipamentos a montante/jusante no trecho e toda a árvore do circuito com chaves NA de fronteira."
+      ),
+    },
+  };
+  const meta =
+    byTab[tab] ||
+    {
+      title: uiText("UI_OP_DETAIL_TITLE", "Detalhe operacional"),
+      hint: uiText(
+        "UI_OP_DETAIL_EMPTY_GENERIC",
+        "Conteúdo desta guia no painel esquerdo. Use o mapa ou a grelha activa para inspeccionar um objecto."
+      ),
+    };
+  setOperDetailHeadTitle(meta.title);
+  body.innerHTML = `<p class="mock-hint oper-detail-empty">${escapeHtml(meta.hint)}</p>`;
+}
+
+/**
+ * @param {L.LayerGroup | null | undefined} group
+ * @param {boolean} on
+ */
+function ensureMapLayerGroup(group, on) {
+  if (!group || !map) return;
+  if (on) {
+    if (!map.hasLayer(group)) group.addTo(map);
+  } else if (map.hasLayer(group)) {
+    map.removeLayer(group);
+  }
+}
+
+/**
+ * Isola overlays operacionais do mapa à guia activa (OMS ≠ MWM ≠ ESQ ≠ TMP/AUD…).
+ * @param {string} tabId
+ */
+function isOperacaoPanelOpen() {
+  return !!document.querySelector(".app.has-left-panel");
+}
+
+function syncOperacaoMapOverlaysForTab(tabId) {
+  activeOperacaoTab = tabId || "oms";
+  const panelOpen = isOperacaoPanelOpen();
+  const showOms = panelOpen && activeOperacaoTab === "oms";
+  const showMwm = panelOpen && activeOperacaoTab === "mwm" && mwmRoutesOverlayWanted;
+  const showEsq = panelOpen && activeOperacaoTab === "esq";
+  const showTop = panelOpen && activeOperacaoTab === "top";
+  const showWeather = panelOpen && activeOperacaoTab === "tmp";
+
+  ensureMapLayerGroup(workOrderMarkersGroup, showOms);
+  ensureMapLayerGroup(omsAggregateMarkersGroup, showOms);
+  if (!showOms) removeOmsHeatLayerFromMap();
+
+  ensureMapLayerGroup(mwmDemoCrewRoutesGroup, showMwm);
+  ensureMapLayerGroup(mwmOperationalRoutesGroup, showMwm);
+
+  ensureMapLayerGroup(schematicCircuitMapGroup, showEsq);
+
+  if (showTop) {
+    enableNetworkDomainMapView();
+  }
+
+  if (!showWeather) {
+    if (map.hasLayer(weatherOverlayGroup)) map.removeLayer(weatherOverlayGroup);
+  } else {
+    void syncWeatherMapOverlays();
+  }
+
+  const btn = document.getElementById("btn-toggle-mwm-routes");
+  if (btn instanceof HTMLButtonElement) {
+    const labelSpan = btn.querySelector("span");
+    const on = mwmRoutesOverlayWanted;
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.classList.toggle("mock-btn-ir--secondary", !on);
+    if (labelSpan) {
+      labelSpan.textContent = on
+        ? uiText("UI_OP_BTN_HIDE_TEAMS_ROUTES", "Ocultar equipes em rota")
+        : uiText("UI_OP_BTN_SHOW_TEAMS", "Exibir equipes em rota");
+    }
+  }
+}
+
+/**
+ * Troca exclusiva de painéis + overlays + detalhe CCC.
+ * @param {string} id
+ */
+function activateOperacaoTab(id) {
+  if (!id) return;
+  const bar = document.querySelector(".operacao-tab-bar");
+  if (bar) {
+    bar.querySelectorAll(".operacao-tab").forEach((btn) => {
+      const on = btn.getAttribute("data-tab") === id;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+      if (on && typeof btn.scrollIntoView === "function") {
+        try {
+          btn.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+        } catch (err) {
+          btn.scrollIntoView(true);
+        }
+      }
+    });
+  }
+  document.querySelectorAll(".operacao-panel").forEach((panel) => {
+    const on = panel.getAttribute("data-panel") === id;
+    panel.classList.toggle("active", on);
+    if (on) {
+      panel.removeAttribute("hidden");
+      panel.setAttribute("aria-hidden", "false");
+    } else {
+      panel.setAttribute("hidden", "");
+      panel.setAttribute("aria-hidden", "true");
+    }
+  });
+  syncOperacaoMapOverlaysForTab(id);
+  syncOperacaoChromeVisibility();
+  if (readOperLayoutMode() === "ccc") {
+    renderOperDetailPlaceholder(id);
+  }
 }
 
 function renderOperDetailWorkOrder(r) {
   const body = operDetailBodyEl();
   if (!body || !r) return;
+  if (activeOperacaoTab !== "oms" && activeOperacaoTab !== "esq") return;
   void loadAndRenderOperDetailWorkOrder(r);
 }
 
@@ -1396,6 +1574,8 @@ function renderOperDetailWorkOrder(r) {
 async function loadAndRenderOperDetailWorkOrder(r) {
   const body = operDetailBodyEl();
   if (!body || !r) return;
+  const stillOmsDetail = () => activeOperacaoTab === "oms" || activeOperacaoTab === "esq";
+  if (!stillOmsDetail()) return;
   const title = uiText("UI_OP_DETAIL_ORDER", "Ordem de serviço");
   const loc = [r.municipality_name, r.neighborhood_name].filter(Boolean).join(" · ") || "—";
   const lines = [
@@ -1500,39 +1680,105 @@ async function loadAndRenderOperDetailWorkOrder(r) {
     console.error("loadAndRenderOperDetailWorkOrder links", e);
   }
 
+  if (!stillOmsDetail()) return;
+
   setOperDetailHeadTitle(
-    `Ordem ${r.order_code || `#${r.id}`} — Circuito, Grafo da Rede Primária & Trecho (Montante / Jusante / NA)`
+    `${uiText("UI_OP_DETAIL_ORDER", "Ordem de serviço")} ${r.order_code || `#${r.id}`}`
   );
 
-  // Garante que o circuito primário esteja carregado para exibir o Grafo e a Árvore junto ao detalhe da Ordem
-  if (!esqLastDetail && typeof ensureDefaultCircuitDetailLoaded === "function") {
-    await ensureDefaultCircuitDetailLoaded();
-  }
+  // Contexto de rede: só unifilar da vista que contém o equipamento da OS (nunca forçar demo partilhado)
+  if (!stillOmsDetail()) return;
   let matchedNode = null;
-  if (esqLastDetail && Array.isArray(esqLastDetail.nodes)) {
-    const eqCodeNorm = String(r.equipment_code || "").trim().toLowerCase();
-    matchedNode =
-      esqLastDetail.nodes.find(
-        (n) =>
-          eqCodeNorm &&
-          String(n.equipment_location_desc || "").trim().toLowerCase() === eqCodeNorm
-      ) || null;
-    if (matchedNode) {
-      esqSelectedNodeId = Number(matchedNode.id);
+  let orderCircuitDetail = null;
+  let networkContextHtml = "";
+  const eqCode = String(r.equipment_code || "").trim();
+  try {
+    if (eqCode) {
+      const resolved = await resolveSchematicViewsForOrderEquipment(eqCode);
+      if (resolved && resolved.matched && Array.isArray(resolved.views) && resolved.views.length) {
+          const bestView = pickBestViewForEquipment(resolved.views, eqCode) || resolved.views[0];
+          const viewId = bestView.id;
+          const dr = await fetch(`/api/schematic/views/${viewId}`, {
+            headers: buildSessionHeaders(),
+          });
+          if (dr.ok) {
+            orderCircuitDetail = await dr.json();
+            const nodeIdHint = bestView.matched_node_id;
+            matchedNode =
+              (orderCircuitDetail.nodes || []).find((n) => Number(n.id) === Number(nodeIdHint)) ||
+              (orderCircuitDetail.nodes || []).find(
+                (n) =>
+                  String(n.equipment_location_desc || "").trim().toLowerCase() ===
+                  eqCode.toLowerCase()
+              ) ||
+              null;
+            if (matchedNode) esqSelectedNodeId = Number(matchedNode.id);
+            const via =
+              resolved.match_mode === "ancestor" && resolved.resolved_via
+                ? resolved.resolved_via
+                : null;
+            networkContextHtml = buildOrderNetworkContextHtml(orderCircuitDetail, matchedNode, {
+              leafCode: eqCode,
+              leafType: resolved.equipment && resolved.equipment.type_label,
+              matchMode: resolved.match_mode || "direct",
+              resolvedVia: via,
+            });
+          }
+      } else {
+          networkContextHtml = `<section class="oper-detail-network" aria-label="Contexto de rede">
+            <h4 class="oper-detail-heading">${escapeHtml(
+              uiText("UI_OP_DETAIL_NETWORK_CONTEXT", "Contexto de rede (unifilar)")
+            )}</h4>
+            <p class="mock-hint">${escapeHtml(
+              uiText(
+                "UI_OP_DETAIL_NETWORK_NO_VIEW",
+                "Este equipamento ainda não está ligado a uma vista unifilar cadastrada. Cadastre o activo em schematic.view_node (ou use a API de cadastro) para ver a topologia correcta desta ordem — evita o diagrama demo genérico."
+              )
+            )}</p>
+            <p class="mock-hint">${escapeHtml(
+              String((resolved && resolved.hint) || "")
+            )}</p>
+          </section>`;
+      }
+    } else {
+      networkContextHtml = `<section class="oper-detail-network"><p class="mock-hint">${escapeHtml(
+        uiText(
+          "UI_OP_DETAIL_NETWORK_NO_EQUIP",
+          "Ordem sem equipment_code — não é possível resolver topologia unifilar."
+        )
+      )}</p></section>`;
     }
+  } catch (e) {
+    console.error("order network context", e);
   }
-  const graphSectionHtml =
-    esqLastDetail && typeof buildCircuitAndGraphDetailSectionHtml === "function"
-      ? buildCircuitAndGraphDetailSectionHtml(esqLastDetail, matchedNode)
-      : "";
 
-  body.innerHTML = `${graphSectionHtml}<h4 class="oper-detail-heading" style="margin-top:10px;">${escapeHtml(
-    title
-  )} (${escapeHtml(String(r.order_code || `#${r.id}`))})</h4><table class="oper-detail-table"><tbody>${rows}</tbody></table>${equipmentHtml}${consumersHtml}`;
+  // Rede / grafo imediatamente abaixo do detalhamento da ordem (antes de equipamento/consumidores)
+  body.innerHTML = `<h4 class="oper-detail-heading">${escapeHtml(title)} (${escapeHtml(
+    String(r.order_code || `#${r.id}`)
+  )})</h4><table class="oper-detail-table"><tbody>${rows}</tbody></table>${networkContextHtml}${equipmentHtml}${consumersHtml}`;
 
-  if (typeof bindOperDetailCircuitGraphEvents === "function") {
-    bindOperDetailCircuitGraphEvents(body);
+  if (orderCircuitDetail) {
+    esqLastDetail = orderCircuitDetail;
+    if (typeof bindOperDetailCircuitGraphEvents === "function") {
+      bindOperDetailCircuitGraphEvents(body);
+    }
+    // Toolbar do grafo só quando o <details> abre (não ocupa espaço fechado)
+    body.querySelector(".oper-detail-network__advanced")?.addEventListener("toggle", (ev) => {
+      if (ev.currentTarget.open) bindPrimaryGraphToolbar(body);
+    });
   }
+  body.querySelector(".oper-detail-open-esq")?.addEventListener("click", () => {
+    const eqId = matchedNode && matchedNode.equipment_id != null ? matchedNode.equipment_id : null;
+    const code = matchedNode
+      ? matchedNode.equipment_location_desc || r.equipment_code
+      : r.equipment_code;
+    if (eqId != null || code) {
+      void focusEquipmentInSchematicPanel(eqId, code);
+    } else {
+      activateOperacaoTab("esq");
+      void loadSchematicViewList();
+    }
+  });
 
   body.querySelector(".oper-detail-eq-map")?.addEventListener("click", (ev) => {
     const btn = ev.currentTarget;
@@ -1556,6 +1802,7 @@ async function loadAndRenderOperDetailWorkOrder(r) {
 function renderOperDetailTeam(t) {
   const body = operDetailBodyEl();
   if (!body || !t) return;
+  if (activeOperacaoTab !== "mwm") return;
   const title = uiText("UI_OP_DETAIL_TEAM", "Equipa em campo");
   const lines = [
     ["Equipa", t.team_code || "—"],
@@ -1897,10 +2144,25 @@ function runInitialMapLayout() {
   }, 450);
 }
 
-map.whenReady(() => {
-  requestAnimationFrame(runInitialMapLayout);
-  initMapZoomPercentIndicator();
-});
+try {
+  if (map && typeof map.whenReady === "function") {
+    map.whenReady(() => {
+      requestAnimationFrame(runInitialMapLayout);
+      initMapZoomPercentIndicator();
+    });
+  } else {
+    requestAnimationFrame(runInitialMapLayout);
+    initMapZoomPercentIndicator();
+  }
+} catch (err) {
+  console.error("[TabGis] map.whenReady falhou — layout inicial em fallback.", err);
+  try {
+    runInitialMapLayout();
+    initMapZoomPercentIndicator();
+  } catch (err2) {
+    console.error(err2);
+  }
+}
 
 // Respaldo: contentor flex às vezes só tem altura definitiva após pintura
 setTimeout(runInitialMapLayout, 400);
@@ -2036,7 +2298,7 @@ function applyOperLayoutClasses() {
   appContainer.classList.toggle("app--oper-layout-split", mode === "split");
   const operCccCb = document.getElementById("oper-layout-ccc-focus");
   if (operCccCb instanceof HTMLInputElement) operCccCb.checked = mode === "ccc";
-  if (mode === "ccc") renderOperDetailPlaceholder();
+  if (mode === "ccc") renderOperDetailPlaceholder(activeOperacaoTab);
   else {
     const body = operDetailBodyEl();
     if (body) body.innerHTML = "";
@@ -2052,27 +2314,63 @@ function toggleLeftPanel() {
   } else {
     appContainer.classList.remove("app--oper-layout-ccc", "app--oper-layout-split");
   }
+  syncOperacaoChromeVisibility();
 
   // Aguardar a transição CSS (300ms) para invalidar o tamanho do mapa
   setTimeout(() => {
     map.invalidateSize();
     if (isOpening) {
       setHomeView();
-      loadWorkOrdersFromApi();
-      loadTeamsFromApi();
+      if (!activeOperacaoTab) activeOperacaoTab = "oms";
+      activateOperacaoTab(activeOperacaoTab);
+      if (activeOperacaoTab === "oms") loadWorkOrdersFromApi();
+      else if (activeOperacaoTab === "mwm") loadTeamsFromApi();
+      else if (activeOperacaoTab === "tmp") loadWeatherOpenMeteo();
+    } else {
+      ensureMapLayerGroup(workOrderMarkersGroup, false);
+      ensureMapLayerGroup(omsAggregateMarkersGroup, false);
+      ensureMapLayerGroup(mwmDemoCrewRoutesGroup, false);
+      ensureMapLayerGroup(mwmOperationalRoutesGroup, false);
+      ensureMapLayerGroup(schematicCircuitMapGroup, false);
+      removeOmsHeatLayerFromMap();
+      if (map.hasLayer(weatherOverlayGroup)) map.removeLayer(weatherOverlayGroup);
     }
+    syncOperacaoChromeVisibility();
   }, 300);
 }
 
 btnOperacao.addEventListener("click", toggleLeftPanel);
 btnCloseOperacao.addEventListener("click", toggleLeftPanel);
 
+/**
+ * Exposto p/ E2E / consolas — abre o painel Operação se fechado e activa a guia
+ * (ex. «esq») com scroll da tab-bar. Só definido após toggleLeftPanel + listeners.
+ */
+if (typeof window !== "undefined") {
+  window.TabGisActivateOperacaoTab = function TabGisActivateOperacaoTab(id) {
+    if (!id) return;
+    const run = () => {
+      activateOperacaoTab(id);
+      if (id === "esq" && typeof loadSchematicViewList === "function") {
+        void loadSchematicViewList();
+      }
+    };
+    if (!appContainer.classList.contains("has-left-panel")) {
+      toggleLeftPanel();
+      setTimeout(run, 320);
+    } else {
+      run();
+    }
+  };
+}
+
 /** Atalho topbar → painel Operação na guia Clima (TMP). */
 function openOperacaoWeatherTab() {
   const wasOpen = appContainer.classList.contains("has-left-panel");
   if (!wasOpen) toggleLeftPanel();
   setTimeout(() => {
-    document.querySelector(".operacao-tab[data-tab='tmp']")?.click();
+    activateOperacaoTab("tmp");
+    loadWeatherOpenMeteo();
     document
       .querySelector(".operacao-panel[data-panel='tmp']")
       ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -2106,32 +2404,201 @@ document.getElementById("btn-top-weather")?.addEventListener("click", () => {
 (function initToggleMwmRoutesButton() {
   const btn = document.getElementById("btn-toggle-mwm-routes");
   if (!btn) return;
-  const labelSpan = btn.querySelector("span");
   btn.addEventListener("click", () => {
-    const visible =
-      map.hasLayer(mwmDemoCrewRoutesGroup) || map.hasLayer(mwmOperationalRoutesGroup);
-    if (visible) {
-      map.removeLayer(mwmDemoCrewRoutesGroup);
-      map.removeLayer(mwmOperationalRoutesGroup);
-      btn.classList.add("mock-btn-ir--secondary");
-      btn.setAttribute("aria-pressed", "false");
-      if (labelSpan) labelSpan.textContent = "Exibir equipes em rota";
-    } else {
+    mwmRoutesOverlayWanted = !mwmRoutesOverlayWanted;
+    if (mwmRoutesOverlayWanted && activeOperacaoTab === "mwm") {
       Promise.all([loadMwmDemoFieldRoutes(), loadMwmOperationalTeamRoutes()]).then(() => {
-        mwmDemoCrewRoutesGroup.addTo(map);
-        mwmOperationalRoutesGroup.addTo(map);
+        syncOperacaoMapOverlaysForTab("mwm");
       });
-      btn.classList.remove("mock-btn-ir--secondary");
-      btn.setAttribute("aria-pressed", "true");
-      if (labelSpan) labelSpan.textContent = "Ocultar equipes em rota";
+    } else {
+      syncOperacaoMapOverlaysForTab(activeOperacaoTab);
     }
   });
 })();
+
+/** Preferências + colunas visíveis da grelha OMS (ver omsGridColumns.js). */
+let omsGridPrefs =
+  typeof TabGisOmsGrid !== "undefined" ? TabGisOmsGrid.loadPrefs() : { order: [], hidden: [] };
+/** @type {Array<{id:string,minWidth:number,pinned?:boolean,sortKey?:string|null,headerKind?:string,icon?:string,i18nLabel?:string,i18nTitle?:string,defaultLabel?:string}>} */
+let omsVisibleColumns = [];
+
+function getOmsGridAvailableWidth() {
+  const scroll = document.querySelector(".oms-orders-table-scroll");
+  if (!scroll) return 0;
+  return Math.max(0, scroll.clientWidth - 8);
+}
+
+function rebuildOmsVisibleColumns() {
+  if (typeof TabGisOmsGrid === "undefined") {
+    omsVisibleColumns = [];
+    return;
+  }
+  omsVisibleColumns = TabGisOmsGrid.resolveVisibleColumns(
+    getOmsGridAvailableWidth(),
+    omsGridPrefs
+  );
+}
+
+function omsColHeaderInner(def) {
+  const label = def.i18nLabel
+    ? uiText(def.i18nLabel, def.defaultLabel || def.id)
+    : def.defaultLabel || def.id;
+  if (def.headerKind === "map") {
+    return `<span class="wo-th-map">${escapeHtml(label)}</span>`;
+  }
+  if (def.headerKind === "sheet") {
+    return `<span class="wo-th-sheet">${escapeHtml(label)}</span>`;
+  }
+  if (def.headerKind === "icon" && def.icon && typeof TabGisOmsGrid !== "undefined") {
+    const title = def.i18nTitle
+      ? uiText(def.i18nTitle, def.defaultLabel || "")
+      : def.defaultLabel || "";
+    return `<span class="wo-th-ico-wrap" title="${escapeHtml(title)}">${TabGisOmsGrid.iconHtml(
+      def.icon
+    )}</span>`;
+  }
+  if (def.i18nLabel) {
+    return `<span data-i18n="${escapeHtml(def.i18nLabel)}">${escapeHtml(label)}</span>`;
+  }
+  return escapeHtml(label);
+}
+
+function renderOmsTableHeader() {
+  const row = document.getElementById("oms-orders-thead-row");
+  if (!row) return;
+  rebuildOmsVisibleColumns();
+  let stickyLeft = 0;
+  row.innerHTML = omsVisibleColumns
+    .map((def) => {
+      const classes = ["wo-col", `wo-col--${def.id}`];
+      if (def.sortKey) classes.push("wo-sortable");
+      if (def.headerKind === "icon") classes.push("wo-icon-col", "wo-th-ico");
+      if (def.pinned) classes.push("wo-th-sticky");
+      const titleAttr = def.i18nTitle
+        ? ` data-i18n-title="${escapeHtml(def.i18nTitle)}" title="${escapeHtml(
+            uiText(def.i18nTitle, def.defaultLabel || "")
+          )}"`
+        : "";
+      const sortAttr = def.sortKey
+        ? ` data-wo-sort="${escapeHtml(def.sortKey)}" tabindex="0"`
+        : "";
+      const stickyStyle = def.pinned
+        ? ` style="left:${stickyLeft}px"`
+        : "";
+      if (def.pinned) stickyLeft += def.minWidth;
+      return `<th class="${classes.join(" ")}" role="columnheader" data-oms-col="${escapeHtml(
+        def.id
+      )}"${sortAttr}${titleAttr}${stickyStyle}>${omsColHeaderInner(def)}</th>`;
+    })
+    .join("");
+  updateOmsSortHeaderUI();
+}
+
+function hideOmsColContextMenu() {
+  const menu = document.getElementById("oms-col-ctx");
+  if (menu) {
+    menu.hidden = true;
+    menu.innerHTML = "";
+  }
+}
+
+function showOmsColContextMenu(colId, clientX, clientY) {
+  const menu = document.getElementById("oms-col-ctx");
+  if (!menu || typeof TabGisOmsGrid === "undefined") return;
+  const def = TabGisOmsGrid.DEF_BY_ID.get(colId);
+  if (!def) return;
+  const isPinned = !!def.pinned;
+  const hiddenSet = new Set(omsGridPrefs.hidden || []);
+  const label = def.i18nLabel
+    ? uiText(def.i18nLabel, def.defaultLabel || colId)
+    : def.i18nTitle
+      ? uiText(def.i18nTitle, def.defaultLabel || colId)
+      : def.defaultLabel || colId;
+
+  const items = [];
+  items.push(
+    `<div class="oms-col-ctx__title">${escapeHtml(label)}</div>`
+  );
+  if (!isPinned) {
+    items.push(
+      `<button type="button" role="menuitem" data-oms-act="up">${escapeHtml(
+        uiText("UI_OP_OMS_COL_MOVE_UP", "Subir prioridade")
+      )}</button>`
+    );
+    items.push(
+      `<button type="button" role="menuitem" data-oms-act="down">${escapeHtml(
+        uiText("UI_OP_OMS_COL_MOVE_DOWN", "Descer prioridade")
+      )}</button>`
+    );
+    if (hiddenSet.has(colId)) {
+      items.push(
+        `<button type="button" role="menuitem" data-oms-act="show">${escapeHtml(
+          uiText("UI_OP_OMS_COL_SHOW", "Mostrar coluna")
+        )}</button>`
+      );
+    } else {
+      items.push(
+        `<button type="button" role="menuitem" data-oms-act="hide">${escapeHtml(
+          uiText("UI_OP_OMS_COL_HIDE", "Ocultar coluna")
+        )}</button>`
+      );
+    }
+  } else {
+    items.push(
+      `<div class="oms-col-ctx__note">${escapeHtml(
+        uiText("UI_OP_OMS_COL_PINNED", "Coluna fixa (sempre visível)")
+      )}</div>`
+    );
+  }
+  items.push(`<hr class="oms-col-ctx__sep" />`);
+  const flexDefs = TabGisOmsGrid.COLUMN_DEFS.filter((c) => !c.pinned);
+  items.push(
+    `<div class="oms-col-ctx__subtitle">${escapeHtml(
+      uiText("UI_OP_OMS_COL_TOGGLE_LIST", "Visibilidade")
+    )}</div>`
+  );
+  for (const c of flexDefs) {
+    const lab = c.i18nLabel
+      ? uiText(c.i18nLabel, c.defaultLabel || c.id)
+      : uiText(c.i18nTitle || "", c.defaultLabel || c.id);
+    const checked = !hiddenSet.has(c.id);
+    items.push(
+      `<label class="oms-col-ctx__check"><input type="checkbox" data-oms-toggle="${escapeHtml(
+        c.id
+      )}" ${checked ? "checked" : ""}/> ${escapeHtml(lab)}</label>`
+    );
+  }
+  items.push(
+    `<button type="button" role="menuitem" data-oms-act="reset" class="oms-col-ctx__reset">${escapeHtml(
+      uiText("UI_OP_OMS_COL_RESET", "Repor padrão")
+    )}</button>`
+  );
+
+  menu.innerHTML = items.join("");
+  menu.hidden = false;
+  menu.dataset.omsCol = colId;
+  const pad = 8;
+  const mw = menu.offsetWidth || 220;
+  const mh = menu.offsetHeight || 280;
+  let left = clientX;
+  let top = clientY;
+  if (left + mw > window.innerWidth - pad) left = window.innerWidth - mw - pad;
+  if (top + mh > window.innerHeight - pad) top = window.innerHeight - mh - pad;
+  menu.style.left = `${Math.max(pad, left)}px`;
+  menu.style.top = `${Math.max(pad, top)}px`;
+}
+
+function refreshOmsGridLayoutAndRows() {
+  renderOmsTableHeader();
+  renderOmsOrderRowsToTbody(getOmsSortedRows());
+  refreshOmsMarkersForZoom();
+}
 
 (function initOmsOrdersTableSort() {
   const thead = document.querySelector("#oms-orders-table thead");
   if (!thead) return;
   thead.addEventListener("click", (e) => {
+    if (e.target.closest("#oms-col-ctx")) return;
     const th = e.target.closest("th[data-wo-sort]");
     if (!th || workOrdersListCache.length === 0) return;
     const key = th.getAttribute("data-wo-sort");
@@ -2148,6 +2615,12 @@ document.getElementById("btn-top-weather")?.addEventListener("click", () => {
     const lang = document.getElementById("select-language")?.value || "pt";
     loadTranslations(lang);
   });
+  thead.addEventListener("contextmenu", (e) => {
+    const th = e.target.closest("th[data-oms-col]");
+    if (!th) return;
+    e.preventDefault();
+    showOmsColContextMenu(th.getAttribute("data-oms-col"), e.clientX, e.clientY);
+  });
   thead.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     const th = e.target.closest("th[data-wo-sort]");
@@ -2157,6 +2630,62 @@ document.getElementById("btn-top-weather")?.addEventListener("click", () => {
   });
 })();
 
+(function initOmsColumnContextAndResize() {
+  const menu = document.getElementById("oms-col-ctx");
+  if (menu) {
+    menu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const toggle = e.target.closest("[data-oms-toggle]");
+      if (toggle && typeof TabGisOmsGrid !== "undefined") {
+        const id = toggle.getAttribute("data-oms-toggle");
+        const hide = !toggle.checked;
+        omsGridPrefs = TabGisOmsGrid.setColumnHidden(omsGridPrefs, id, hide);
+        TabGisOmsGrid.savePrefs(omsGridPrefs);
+        refreshOmsGridLayoutAndRows();
+        showOmsColContextMenu(menu.dataset.omsCol || id, menu.getBoundingClientRect().left, menu.getBoundingClientRect().top);
+        return;
+      }
+      const btn = e.target.closest("[data-oms-act]");
+      if (!btn || typeof TabGisOmsGrid === "undefined") return;
+      const act = btn.getAttribute("data-oms-act");
+      const colId = menu.dataset.omsCol;
+      if (act === "reset") {
+        omsGridPrefs = TabGisOmsGrid.resetPrefs();
+        hideOmsColContextMenu();
+        refreshOmsGridLayoutAndRows();
+        return;
+      }
+      if (!colId) return;
+      if (act === "up") omsGridPrefs = TabGisOmsGrid.moveColumn(omsGridPrefs, colId, "up");
+      if (act === "down") omsGridPrefs = TabGisOmsGrid.moveColumn(omsGridPrefs, colId, "down");
+      if (act === "hide") omsGridPrefs = TabGisOmsGrid.setColumnHidden(omsGridPrefs, colId, true);
+      if (act === "show") omsGridPrefs = TabGisOmsGrid.setColumnHidden(omsGridPrefs, colId, false);
+      TabGisOmsGrid.savePrefs(omsGridPrefs);
+      hideOmsColContextMenu();
+      refreshOmsGridLayoutAndRows();
+    });
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#oms-col-ctx")) return;
+    hideOmsColContextMenu();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hideOmsColContextMenu();
+  });
+  const scroll = document.querySelector(".oms-orders-table-scroll");
+  if (scroll && typeof ResizeObserver !== "undefined") {
+    let t = 0;
+    const ro = new ResizeObserver(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => {
+        refreshOmsGridLayoutAndRows();
+      }, 80);
+    });
+    ro.observe(scroll);
+  }
+  renderOmsTableHeader();
+})();
+
 /** Centro da previsão Open-Meteo (capital SP). */
 const WEATHER_REF_LAT = -23.55052;
 const WEATHER_REF_LNG = -46.633308;
@@ -2164,7 +2693,6 @@ const WEATHER_REF_LNG = -46.633308;
 let tabgisWeatherPopupHtml =
   "<p>Carregue a previsão com «Atualizar previsão» para ver o resumo no mapa.</p>";
 
-const weatherOverlayGroup = L.layerGroup();
 let rainRadarCache = { urlTemplate: null, fetchedAt: 0 };
 
 async function getRainViewerTileUrlTemplate() {
@@ -2384,7 +2912,7 @@ document.getElementById("weather-map-opacity")?.addEventListener("input", () => 
   applyWeatherRadarOpacityOnly();
 });
 
-// Guias do painel Operação (OMS, MWM, IND, …)
+// Guias do painel Operação (OMS, MWM, IND, …) — exclusivas: um painel + overlays do mapa
 (function initOperacaoTabs() {
   const bar = document.querySelector(".operacao-tab-bar");
   if (!bar) return;
@@ -2392,37 +2920,106 @@ document.getElementById("weather-map-opacity")?.addEventListener("input", () => 
   bar.addEventListener("click", (e) => {
     const tab = e.target.closest(".operacao-tab");
     if (!tab || !bar.contains(tab)) return;
+    if (tab.classList.contains("operacao-tab--blocked")) return;
 
     const id = tab.getAttribute("data-tab");
     if (!id) return;
 
-    bar.querySelectorAll(".operacao-tab").forEach((btn) => {
-      const on = btn === tab;
-      btn.classList.toggle("active", on);
-      btn.setAttribute("aria-selected", on ? "true" : "false");
-    });
+    activateOperacaoTab(id);
 
-    document.querySelectorAll(".operacao-panel").forEach((panel) => {
-      const on = panel.getAttribute("data-panel") === id;
-      panel.classList.toggle("active", on);
-    });
-
-    if (id === "oms") loadWorkOrdersFromApi();
+    if (id === "oms") {
+      if (omsInnerView === "calls") loadOmsCallsFromApi();
+      else {
+        loadWorkOrdersFromApi();
+        refreshOmsMarkersForZoom();
+      }
+    }
     if (id === "mwm") {
       loadTeamsFromApi();
-      Promise.all([loadMwmDemoFieldRoutes(), loadMwmOperationalTeamRoutes()]).then(() => {
-        if (!map.hasLayer(mwmDemoCrewRoutesGroup)) mwmDemoCrewRoutesGroup.addTo(map);
-        if (!map.hasLayer(mwmOperationalRoutesGroup)) mwmOperationalRoutesGroup.addTo(map);
-      });
+      if (mwmRoutesOverlayWanted) {
+        Promise.all([loadMwmDemoFieldRoutes(), loadMwmOperationalTeamRoutes()]).then(() => {
+          syncOperacaoMapOverlaysForTab("mwm");
+        });
+      }
     }
     if (id === "dms") void loadDmsLivePanel();
     if (id === "ind") void loadIndLivePanel();
     if (id === "smt") void loadSmtLivePanel();
-    if (id === "esq") {
-      void loadSchematicViewList();
-    }
+    if (id === "top") void loadTopologyDomainPanel();
+    if (id === "esq") void loadSchematicViewList();
     if (id === "tmp") loadWeatherOpenMeteo();
     if (id === "aud") loadAuditArchiveFromApi();
+  });
+
+  // Estado inicial: OMS activo, overlays alinhados (tabs/filtros só após abrir Operação)
+  activateOperacaoTab("oms");
+  syncOperacaoChromeVisibility();
+})();
+
+(function initOperacaoFilterBars() {
+  const omsScalar = ["oms-filter-start", "oms-filter-prio-from", "oms-filter-prio-to"];
+  const omsMsel = ["oms-filter-org", "oms-filter-base", "oms-filter-status", "oms-filter-type"];
+  omsScalar.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("change", () => refreshOmsGridFromFilters());
+    el.addEventListener("input", () => refreshOmsGridFromFilters());
+  });
+  function confirmClearFilters() {
+    return window.confirm(
+      uiText(
+        "UI_OP_FILTER_CLEAR_CONFIRM",
+        "Limpar todos os filtros aplicados? Esta acção não pode ser anulada."
+      )
+    );
+  }
+
+  document.getElementById("oms-filter-clear")?.addEventListener("click", () => {
+    if (!confirmClearFilters()) return;
+    omsScalar.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    omsMsel.forEach((id) => {
+      document.getElementById(id)?.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = false;
+      });
+    });
+    populateOmsFilterOptions(workOrdersListCache);
+    refreshOmsGridFromFilters();
+  });
+
+  const mwmMsel = [
+    "mwm-filter-org",
+    "mwm-filter-type",
+    "mwm-filter-status",
+    "mwm-filter-zone",
+    "mwm-filter-skill",
+  ];
+  document.getElementById("mwm-filter-clear")?.addEventListener("click", () => {
+    if (!confirmClearFilters()) return;
+    mwmMsel.forEach((id) => {
+      document.getElementById(id)?.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = false;
+      });
+    });
+    populateMwmFilterOptions(teamsListCache);
+    refreshMwmGridFromFilters();
+  });
+
+  document.addEventListener("click", () => {
+    document.querySelectorAll(".oms-msel__panel").forEach((p) => {
+      p.hidden = true;
+    });
+    document.querySelectorAll(".oms-msel__btn").forEach((b) => {
+      b.setAttribute("aria-expanded", "false");
+    });
+  });
+
+  document.querySelector(".oms-subnav")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-oms-view]");
+    if (!btn) return;
+    activateOmsInnerView(btn.getAttribute("data-oms-view") || "orders");
   });
 })();
 
@@ -2439,16 +3036,7 @@ document.getElementById("esq-view-select")?.addEventListener("change", (e) => {
   }
 });
 
-/** Modo ESQ: trace (trilha origem→destino) | ladder (unifilar sequencial) | branches (galhos ortogonais). */
-let esqDisplayMode = "trace";
-let esqLastDetail = null;
-let esqFromEquipmentId = null;
-let esqToEquipmentId = null;
-let esqSelectedNodeId = null;
-let esqFilterAbnormalOnly = false;
-/** Overrides locais de manobra quando o contentor API corre imagem anterior sem rebuild. */
-const esqClientStateOverrides = new Map();
-
+/** Modo ESQ: ladder | branches | trace (variáveis de estado declaradas junto a activeOperacaoTab). */
 function setEsqDisplayMode(mode) {
   if (mode === "ladder" || mode === "branches") {
     esqDisplayMode = mode;
@@ -2522,6 +3110,9 @@ document.getElementById("esq-filter-abnormal")?.addEventListener("change", (ev) 
     root.classList.toggle("esq-schematic-root--filter-abnormal", esqFilterAbnormalOnly);
   }
 });
+
+// Arranque: Unifilar (mercado) activo; esconde selects do Caminho de rede
+setEsqDisplayMode("ladder");
 
 function onEsqTraceEndpointChange() {
   const fromId = parseInt(document.getElementById("esq-from-select")?.value || "", 10);
@@ -2617,7 +3208,7 @@ function workOrderSeverityLevel(r) {
   return 1;
 }
 
-/** Verde (baixa) → vermelho (alta) conforme severidade 0–4. */
+/** Verde (baixa) → vermelho (alta) — ainda usado em agregados/heatmap. */
 const WORK_ORDER_SEVERITY_FILLS = ["#22c55e", "#65a30d", "#eab308", "#f97316", "#dc2626"];
 
 function workOrderSeverityFillColor(r) {
@@ -2625,28 +3216,65 @@ function workOrderSeverityFillColor(r) {
   return WORK_ORDER_SEVERITY_FILLS[lv];
 }
 
+/** Interrupção (clientes afectados / incidente) → vermelho; resto «com energia» → verde. */
+function workOrderIsInterruption(r) {
+  const n = Number(r?.affected_customers_count);
+  if (Number.isFinite(n) && n > 0) return true;
+  const ot = String(r?.order_type || "").toLowerCase();
+  if (["incident", "emergency", "restoration", "outage"].includes(ot)) return true;
+  const cat = String(r?.category || "").toLowerCase();
+  if (
+    cat.includes("outage") ||
+    cat.includes("interrup") ||
+    cat.includes("falta") ||
+    cat.includes("emergency")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function workOrderMapFillColor(r) {
+  return workOrderIsInterruption(r) ? "#dc2626" : "#22c55e";
+}
+
 /**
  * @param {string} fillCss
- * @param {string} label — rótulo sob o triângulo (MWM); omitir para ocorrências OMS
- * @param {{ crew?: boolean, occurrence?: boolean }} opts
+ * @param {string} label — rótulo sob o triângulo (OMS: Nº ordem; MWM: código equipa)
+ * @param {{ crew?: boolean, occurrence?: boolean, selected?: boolean }} opts
  */
 function mapTriangleDivIcon(fillCss, label, opts) {
   const crew = Boolean(opts && opts.crew);
   const occurrence = Boolean(opts && opts.occurrence);
-  const triH = crew ? 13 : 15;
-  const w = occurrence ? 22 : 36;
-  const h = occurrence ? triH : triH + 13;
-  const anchorY = triH;
+  const selected = Boolean(opts && opts.selected);
+  const esc = escapeHtml(String(label ?? "—").slice(0, occurrence ? 16 : 8));
+  const triH = crew ? 13 : 19;
+  const ringPad = selected && occurrence ? 10 : 0;
+  const pinBlock = selected && occurrence ? 28 : 0; // seta 11px + folga acima do anel
+  const labelH = 17;
+  const w = occurrence
+    ? Math.max(40 + ringPad * 2, Math.min(112, esc.length * 7.4 + 16 + ringPad * 2))
+    : 36;
+  const h = pinBlock + ringPad + triH + labelH;
+  // Base do triângulo assenta no ponto geográfico
+  const anchorY = pinBlock + ringPad + triH;
 
   let html;
   if (occurrence) {
+    const selCls = selected ? " map-tri-marker--selected" : "";
+    const pin =
+      selected
+        ? '<div class="map-tri-marker__pin" aria-hidden="true"></div>'
+        : "";
     html =
-      `<div class="map-tri-marker map-tri-marker--occurrence" style="--map-tri-fill:${fillCss}">` +
+      `<div class="map-tri-marker map-tri-marker--occurrence map-tri-marker--point-up${selCls}" style="--map-tri-fill:${fillCss}">` +
+      pin +
       `<div class="map-tri-marker__tri-wrap">` +
+      `<div class="map-tri-marker__ring" aria-hidden="true"></div>` +
       `<div class="map-tri-marker__tri"></div>` +
-      `<span class="map-tri-marker__bang" aria-hidden="true">!</span></div></div>`;
+      `<span class="map-tri-marker__bang" aria-hidden="true">!</span></div>` +
+      `<span class="map-tri-marker__lbl">${esc}</span></div>`;
   } else {
-    const esc = escapeHtml(String(label ?? "—").slice(0, 8));
     html =
       `<div class="map-tri-marker${crew ? " map-tri-marker--crew" : ""}" style="--map-tri-fill:${fillCss}">` +
       `<div class="map-tri-marker__tri"></div><span class="map-tri-marker__lbl">${esc}</span></div>`;
@@ -2660,26 +3288,96 @@ function mapTriangleDivIcon(fillCss, label, opts) {
   });
 }
 
-function workOrderTriangleDivIcon(r) {
-  return mapTriangleDivIcon(workOrderSeverityFillColor(r), "", { occurrence: true });
+function workOrderTriangleDivIcon(r, selected) {
+  const code = r.order_code || `#${r.id}`;
+  return mapTriangleDivIcon(workOrderMapFillColor(r), code, {
+    occurrence: true,
+    selected: Boolean(selected),
+  });
 }
 
-function rebuildWorkOrderMarkers(rows) {
-  workOrderMarkersGroup.clearLayers();
+/** Desloca OS com o mesmo foco para não empilhar o mesmo símbolo. */
+function offsetCoincidentWorkOrderLatLng(rows) {
+  const groups = new Map();
   rows.forEach((r) => {
     const lat = r.focus_lat != null ? parseFloat(r.focus_lat) : NaN;
     const lng = r.focus_lng != null ? parseFloat(r.focus_lng) : NaN;
     if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+    const key = `${lat.toFixed(6)}|${lng.toFixed(6)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  });
+  /** @type {Map<string, { lat: number, lng: number }>} */
+  const byId = new Map();
+  const step = 0.00012; // ~13 m
+  groups.forEach((list) => {
+    const n = list.length;
+    list.forEach((r, i) => {
+      const lat0 = parseFloat(r.focus_lat);
+      const lng0 = parseFloat(r.focus_lng);
+      if (n === 1) {
+        byId.set(String(r.id), { lat: lat0, lng: lng0 });
+        return;
+      }
+      const angle = (Math.PI * 2 * i) / n - Math.PI / 2;
+      const radius = step * (0.65 + Math.min(n, 6) * 0.15);
+      byId.set(String(r.id), {
+        lat: lat0 + Math.sin(angle) * radius,
+        lng: lng0 + Math.cos(angle) * radius,
+      });
+    });
+  });
+  return byId;
+}
+
+function highlightOmsOrderRow(orderId) {
+  const tbody = document.getElementById("oms-orders-tbody");
+  if (!tbody) return;
+  const id = orderId != null ? String(orderId) : "";
+  tbody.querySelectorAll("tr.order-row-api").forEach((tr) => {
+    tr.classList.toggle("is-selected", id !== "" && tr.getAttribute("data-order-id") === id);
+  });
+}
+
+function selectWorkOrderFocus(orderId, lat, lng, opts) {
+  const id = orderId != null ? String(orderId) : "";
+  if (id) selectedWorkOrderId = id;
+  highlightOmsOrderRow(selectedWorkOrderId);
+  const full = selectedWorkOrderId
+    ? workOrderRowsById.get(String(selectedWorkOrderId))
+    : null;
+  if (full) renderOperDetailWorkOrder(full);
+  rebuildWorkOrderMarkers(getOmsSortedRows());
+  if (opts && opts.focusMap !== false && lat != null && lng != null) {
+    focusOperationalMapOnWorkOrder(lat, lng);
+  }
+}
+
+function rebuildWorkOrderMarkers(rows) {
+  workOrderMarkersGroup.clearLayers();
+  const selectedId = selectedWorkOrderId != null ? String(selectedWorkOrderId) : "";
+  const positions = offsetCoincidentWorkOrderLatLng(rows);
+  rows.forEach((r) => {
+    const pos = positions.get(String(r.id));
+    if (!pos) return;
+    const { lat, lng } = pos;
     const code = r.order_code || `#${r.id}`;
-    const m = L.marker([lat, lng], { icon: workOrderTriangleDivIcon(r) });
+    const isSel = selectedId !== "" && String(r.id) === selectedId;
+    const m = L.marker([lat, lng], {
+      icon: workOrderTriangleDivIcon(r, isSel),
+      zIndexOffset: isSel ? 900 : 0,
+      opacity: selectedId && !isSel ? 0.55 : 1,
+    });
+    const energyLbl = workOrderIsInterruption(r)
+      ? uiText("UI_OP_MAP_WO_OUTAGE", "Interrupção")
+      : uiText("UI_OP_MAP_WO_ENERGIZED", "Com energia");
     m.bindPopup(
       `<strong>${escapeHtml(code)}</strong><br/>${escapeHtml(r.summary || "")}<br/><span class="mock-hint">${escapeHtml(
-        r.team_code || ""
-      )}</span>`
+        energyLbl
+      )} · ${escapeHtml(r.team_code || "")}</span>`
     );
     m.on("click", () => {
-      const full = workOrderRowsById.get(String(r.id));
-      if (full) renderOperDetailWorkOrder(full);
+      selectWorkOrderFocus(r.id, r.focus_lat, r.focus_lng, { focusMap: false });
     });
     m.addTo(workOrderMarkersGroup);
   });
@@ -2825,8 +3523,16 @@ function initOmsHeatMapControl() {
 
 /**
  * Recarrega marcadores OMS: zoom alto = ordens individuais; até `OMS_ZOOM_AGGREGATE_MAX` = grelha agregada + calor; ≤10 = rótulo município.
+ * Só aplica overlays no mapa quando a guia OMS está activa.
  */
 async function refreshOmsMarkersForZoom() {
+  if (!isOperacaoPanelOpen() || activeOperacaoTab !== "oms") {
+    removeOmsHeatLayerFromMap();
+    return;
+  }
+  ensureMapLayerGroup(workOrderMarkersGroup, true);
+  ensureMapLayerGroup(omsAggregateMarkersGroup, true);
+
   const z = map.getZoom();
   /** @type {'municipio' | 'bairro' | 'detail'} */
   let mode = "detail";
@@ -3220,7 +3926,8 @@ function applyPrivilegeGuardsToUi() {
     dmsTab.classList.toggle("operacao-tab--blocked", !allow);
   }
   if (document.querySelector(".operacao-tab.active[data-tab='dms']") && !canPrivilege("module.dms")) {
-    document.querySelector(".operacao-tab[data-tab='oms']")?.click();
+    activateOperacaoTab("oms");
+    loadWorkOrdersFromApi();
   }
 
   const btnRef = document.getElementById("btn-open-ref-types");
@@ -3405,8 +4112,216 @@ function sortWorkOrdersForDisplay(rows, key, dir) {
   return [...rows].sort((a, b) => compareOmsRows(a, b, key, dir));
 }
 
+/** Tabs topbar + barras de filtro por ecrã (só OMS/MWM por agora). */
+function syncOperacaoChromeVisibility() {
+  const open = isOperacaoPanelOpen();
+  const tabBar = document.getElementById("operacao-tab-bar");
+  if (tabBar) tabBar.hidden = !open;
+
+  const omsBar = document.getElementById("oms-filter-bar");
+  const mwmBar = document.getElementById("mwm-filter-bar");
+  if (omsBar) omsBar.hidden = !(open && activeOperacaoTab === "oms" && omsInnerView === "orders");
+  if (mwmBar) mwmBar.hidden = !(open && activeOperacaoTab === "mwm");
+}
+
+/** @deprecated use syncOperacaoChromeVisibility */
+function syncOmsFilterBarVisibility() {
+  syncOperacaoChromeVisibility();
+}
+
+function activateOmsInnerView(view) {
+  omsInnerView = view === "calls" ? "calls" : "orders";
+  document.querySelectorAll(".oms-subnav__btn").forEach((btn) => {
+    const on = btn.getAttribute("data-oms-view") === omsInnerView;
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  const orders = document.getElementById("oms-view-orders");
+  const calls = document.getElementById("oms-view-calls");
+  if (orders) orders.hidden = omsInnerView !== "orders";
+  if (calls) calls.hidden = omsInnerView !== "calls";
+  syncOperacaoChromeVisibility();
+  if (omsInnerView === "calls") loadOmsCallsFromApi();
+  else {
+    if (workOrdersListCache.length) refreshOmsGridFromFilters();
+    else loadWorkOrdersFromApi();
+    refreshOmsMarkersForZoom();
+  }
+}
+
+function readMultiSelectValues(rootId) {
+  const root = document.getElementById(rootId);
+  if (!root) return [];
+  return [...root.querySelectorAll('input[type="checkbox"]:checked')].map((el) => el.value);
+}
+
+function multiSelectAllows(selected, value) {
+  if (!selected || !selected.length) return true;
+  return selected.includes(String(value ?? ""));
+}
+
+function buildMultiSelect(rootId, values, labelFn, onChange) {
+  const root = document.getElementById(rootId);
+  if (!root) return;
+  const prev = new Set(readMultiSelectValues(rootId));
+  const kept = [...prev].filter((v) => values.map(String).includes(String(v)));
+  const nSel = kept.length;
+  let btnText = "—";
+  if (nSel === 1) {
+    btnText = labelFn ? labelFn(kept[0]) : kept[0];
+  } else if (nSel > 1) {
+    btnText = uiText("UI_OP_FILTER_N_SELECTED", "{n} sel.").replace("{n}", String(nSel));
+  }
+
+  root.innerHTML = `
+    <button type="button" class="oms-msel__btn oms-filter__ctrl" aria-haspopup="listbox" aria-expanded="false">${escapeHtml(
+      String(btnText)
+    )}</button>
+    <div class="oms-msel__panel" hidden role="listbox" aria-multiselectable="true">
+      ${values
+        .map((v) => {
+          const lab = labelFn ? labelFn(v) : v;
+          const checked = prev.has(String(v)) ? "checked" : "";
+          return `<label class="oms-msel__opt"><input type="checkbox" value="${escapeHtml(
+            String(v)
+          )}" ${checked}/> <span>${escapeHtml(String(lab))}</span></label>`;
+        })
+        .join("")}
+      ${
+        values.length
+          ? ""
+          : `<div class="oms-msel__empty">${escapeHtml(
+              uiText("UI_OP_FILTER_EMPTY", "Sem valores")
+            )}</div>`
+      }
+    </div>`;
+
+  const btn = root.querySelector(".oms-msel__btn");
+  const panel = root.querySelector(".oms-msel__panel");
+  btn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.querySelectorAll(".oms-msel__panel").forEach((p) => {
+      if (p !== panel) p.hidden = true;
+    });
+    if (panel) {
+      panel.hidden = !panel.hidden;
+      btn.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+    }
+  });
+  panel?.addEventListener("change", () => {
+    const wasOpen = panel && !panel.hidden;
+    buildMultiSelect(rootId, values, labelFn, onChange);
+    if (wasOpen) {
+      const newPanel = document.getElementById(rootId)?.querySelector(".oms-msel__panel");
+      const newBtn = document.getElementById(rootId)?.querySelector(".oms-msel__btn");
+      if (newPanel) newPanel.hidden = false;
+      if (newBtn) newBtn.setAttribute("aria-expanded", "true");
+    }
+    if (typeof onChange === "function") onChange();
+  });
+  panel?.addEventListener("click", (e) => e.stopPropagation());
+}
+
+function readOmsFilterState() {
+  const start = document.getElementById("oms-filter-start")?.value || "";
+  const pFromRaw = document.getElementById("oms-filter-prio-from")?.value;
+  const pToRaw = document.getElementById("oms-filter-prio-to")?.value;
+  const pFrom = pFromRaw !== "" && pFromRaw != null ? Number(pFromRaw) : null;
+  const pTo = pToRaw !== "" && pToRaw != null ? Number(pToRaw) : null;
+  return {
+    orgs: readMultiSelectValues("oms-filter-org"),
+    bases: readMultiSelectValues("oms-filter-base"),
+    statuses: readMultiSelectValues("oms-filter-status"),
+    types: readMultiSelectValues("oms-filter-type"),
+    start,
+    prioFrom: Number.isFinite(pFrom) ? pFrom : null,
+    prioTo: Number.isFinite(pTo) ? pTo : null,
+  };
+}
+
+function workOrderPassesOmsFilters(r, f) {
+  if (!f) return true;
+  if (!multiSelectAllows(f.orgs, r.organization_label)) return false;
+  if (!multiSelectAllows(f.bases, r.municipality_name)) return false;
+  if (!multiSelectAllows(f.statuses, r.status)) return false;
+  if (!multiSelectAllows(f.types, r.order_type)) return false;
+  if (f.start) {
+    const iso = r.start_time || r.started_at || r.created_at;
+    if (!iso) return false;
+    const day = String(iso).slice(0, 10);
+    if (day < f.start) return false;
+  }
+  const pn = parsePriorityNumeric(r.priority);
+  if (f.prioFrom != null) {
+    if (pn == null || pn < f.prioFrom) return false;
+  }
+  if (f.prioTo != null) {
+    if (pn == null || pn > f.prioTo) return false;
+  }
+  return true;
+}
+
+function filterWorkOrdersForDisplay(rows) {
+  const f = readOmsFilterState();
+  return rows.filter((r) => workOrderPassesOmsFilters(r, f));
+}
+
+function uniqSorted(rows, key) {
+  return [
+    ...new Set(rows.map((r) => r[key]).filter((v) => v != null && String(v).trim() !== "")),
+  ].sort((a, b) => String(a).localeCompare(String(b), "pt"));
+}
+
+function populateOmsFilterOptions(rows) {
+  buildMultiSelect(
+    "oms-filter-org",
+    uniqSorted(rows, "organization_label"),
+    null,
+    refreshOmsGridFromFilters
+  );
+  buildMultiSelect(
+    "oms-filter-base",
+    uniqSorted(rows, "municipality_name"),
+    null,
+    refreshOmsGridFromFilters
+  );
+  buildMultiSelect(
+    "oms-filter-status",
+    uniqSorted(rows, "status"),
+    (v) => orderStatusLabel(v),
+    refreshOmsGridFromFilters
+  );
+  buildMultiSelect(
+    "oms-filter-type",
+    uniqSorted(rows, "order_type"),
+    (v) => orderTypeLabel(v),
+    refreshOmsGridFromFilters
+  );
+}
+
+function refreshOmsGridFromFilters() {
+  const filtered = getOmsSortedRows();
+  renderOmsOrderRowsToTbody(filtered);
+  updateOmsSortHeaderUI();
+  refreshOmsMarkersForZoom();
+  const total = workOrdersListCache.length;
+  const n = filtered.length;
+  if (total && n < total) {
+    setOmsStatusMessage(
+      uiText("UI_OP_FILTER_COUNT", `${n} de ${total} ordens`).replace("{n}", String(n)).replace(
+        "{total}",
+        String(total)
+      ),
+      false
+    );
+  } else {
+    setOmsStatusMessage(total ? "" : i18nCache.UI_OP_NO_ORDERS || "Sem ordens na base.", false);
+  }
+}
+
 function getOmsSortedRows() {
-  return sortWorkOrdersForDisplay(workOrdersListCache, omsSortState.key, omsSortState.dir);
+  const filtered = filterWorkOrdersForDisplay(workOrdersListCache);
+  return sortWorkOrdersForDisplay(filtered, omsSortState.key, omsSortState.dir);
 }
 
 function updateOmsSortHeaderUI() {
@@ -3422,6 +4337,111 @@ function updateOmsSortHeaderUI() {
   const asc = omsSortState.dir === "asc";
   th.classList.add(asc ? "wo-sortable--asc" : "wo-sortable--desc");
   th.setAttribute("aria-sort", asc ? "ascending" : "descending");
+}
+
+function woCallbackCell(active, kind) {
+  const on = !!active;
+  const icon =
+    typeof TabGisOmsGrid !== "undefined"
+      ? TabGisOmsGrid.iconHtml(kind === "auto" ? "phone_auto" : "operator")
+      : "";
+  const title =
+    kind === "auto"
+      ? on
+        ? uiText("UI_TT_CALLBACK_AUTO", "Callback automático activo")
+        : uiText("UI_TT_CALLBACK_AUTO_OFF", "Sem callback automático")
+      : on
+        ? uiText("UI_TT_CALLBACK_HUM", "Callback humano (telefonista)")
+        : uiText("UI_TT_CALLBACK_HUM_OFF", "Sem callback humano");
+  const cls = on ? "wo-cb wo-cb--on" : "wo-cb wo-cb--off";
+  return `<span class="${cls}" title="${escapeHtml(title)}">${icon}</span>`;
+}
+
+function buildWorkOrderCellHtml(colId, r, ctx) {
+  switch (colId) {
+    case "map":
+      return ctx.mapBtn;
+    case "code":
+      return `<td class="wo-sticky-code wo-col--code">${escapeHtml(r.order_code)}</td>`;
+    case "start":
+      return `<td class="wo-start">${escapeHtml(
+        formatStartCompact(r.start_time || r.created_at)
+      )}</td>`;
+    case "hours":
+      return `<td class="wo-num-cell" title="${escapeHtml(ctx.hoursTitle)}">${woNumericCell(
+        workOrderHoursOpen(r)
+      )}</td>`;
+    case "status":
+      return `<td data-col="status"></td>`;
+    case "category":
+      return `<td><abbr title="${escapeHtml(ctx.catTitle)}: ${escapeHtml(
+        orderCategoryLabel(r.category)
+      )}">${escapeHtml(orderCategoryAbbr(r.category))}</abbr></td>`;
+    case "type":
+      return `<td><abbr title="${escapeHtml(orderTypeLabel(r.order_type))}">${escapeHtml(
+        orderTypeAbbr(r.order_type)
+      )}</abbr></td>`;
+    case "org":
+      return `<td class="wo-ellipsis" title="${escapeHtml(r.organization_label || "")}">${escapeHtml(
+        r.organization_label || "—"
+      )}</td>`;
+    case "loc":
+      return `<td class="wo-ellipsis" title="${escapeHtml(ctx.loc)}">${escapeHtml(ctx.loc)}</td>`;
+    case "equip":
+      return `<td class="wo-ellipsis">${escapeHtml(r.equipment_code || "—")}</td>`;
+    case "feeder":
+      return `<td class="wo-ellipsis" title="${escapeHtml(r.feeder_code || "")}">${escapeHtml(
+        r.feeder_code || "—"
+      )}</td>`;
+    case "affected":
+      return `<td class="wo-num-cell" title="${escapeHtml(ctx.affTitle)}">${woNumericCell(
+        r.affected_customers_count
+      )}</td>`;
+    case "complaints":
+      return `<td class="wo-num-cell" title="${escapeHtml(ctx.compTitle)}">${woNumericCell(
+        r.complaints_linked_count
+      )}</td>`;
+    case "flags":
+      return `<td class="wo-icon-cell">${woFlagsCell(r)}</td>`;
+    case "priority":
+      return `<td class="wo-num-cell" title="${escapeHtml(
+        uiText("UI_TT_PRIORITY_LETTER", "Prioridade operacional (P1…)")
+      )}">${escapeHtml(ctx.priDisp)}</td>`;
+    case "pos":
+      return `<td class="wo-num-cell" title="${escapeHtml(
+        uiText("UI_TT_POS_SCORE", "POS / peso numérico para triagem")
+      )}">${escapeHtml(ctx.posRaw)}</td>`;
+    case "cb_hum":
+      return `<td class="wo-icon-cell">${woCallbackCell(r.flag_customer_callback, "hum")}</td>`;
+    case "cb_auto":
+      return `<td class="wo-icon-cell">${woCallbackCell(r.callback_auto, "auto")}</td>`;
+    case "team":
+      return `<td class="wo-ellipsis" title="${escapeHtml(ctx.teamTitle)}">${escapeHtml(
+        r.team_code || "—"
+      )}</td>`;
+    case "owner":
+      return `<td class="wo-ellipsis">${escapeHtml(r.owner_username || "—")}</td>`;
+    case "updated":
+      return `<td class="wo-start wo-muted" title="${escapeHtml(ctx.updTitle)}">${escapeHtml(
+        formatUpdatedCompact(r.updated_at)
+      )}</td>`;
+    case "lock":
+      return `<td class="wo-lock-cell wo-ellipsis" title="${escapeHtml(ctx.lockTitle)}">${woLockCell(
+        r
+      )}</td>`;
+    case "descr":
+      return `<td class="wo-desc-cell wo-ellipsis" title="${escapeHtml(ctx.descTitle)}">${escapeHtml(
+        ctx.descLine
+      )}</td>`;
+    case "summary":
+      return `<td class="wo-summary-cell">${escapeHtml(r.summary || "—")}</td>`;
+    case "sheet":
+      return `<td><button type="button" class="mock-btn-open-order" data-i18n="UI_OP_OPEN_DETAIL">${
+        i18nCache.UI_OP_OPEN_DETAIL || "Folha"
+      }</button></td>`;
+    default:
+      return "<td>—</td>";
+  }
 }
 
 function buildWorkOrderTr(r) {
@@ -3444,58 +4464,48 @@ function buildWorkOrderTr(r) {
   const lat = r.focus_lat != null ? parseFloat(r.focus_lat) : NaN;
   const lng = r.focus_lng != null ? parseFloat(r.focus_lng) : NaN;
   const hasPos = !Number.isNaN(lat) && !Number.isNaN(lng);
-  const mapBtn = hasPos
+  const mapLabel = uiText("UI_OP_COL_MAP_SHORT", "Mapa");
+  const mapBtnInner = hasPos
     ? `<button type="button" class="mock-btn-ir mock-btn-wo-map" data-lat="${lat}" data-lng="${lng}" title="${escapeHtml(
         uiText("UI_OP_GO_MAP_ORDER", "Ir para o mapa (bairros e vias)")
-      )}">${i18nCache.UI_OP_GO_MAP || "Ir para"}</button>`
+      )}">${escapeHtml(mapLabel)}</button>`
     : `<span class="mock-hint">—</span>`;
-  const affTitle = uiText("UI_TT_AFFECTED", "Número de clientes afectados (decisório)");
-  const compTitle = uiText("UI_TT_COMPLAINTS", "Reclamações ligadas a esta ordem");
-  const hoursTitle = uiText("UI_TT_HOURS_OPEN", "Tempo em curso (horas desde o início)");
-  const catTitle = uiText("UI_TT_CATEGORY_GRID", "Categoria operacional (reclamação, reparo, …)");
-  const updTitle = uiText("UI_TT_GRID_UPDATED", "Última actualização do registo");
-  const lockTitle = uiText("UI_TT_GRID_LOCK", "Bloqueio de edição (outro utilizador)");
-  const descTitle = uiText("UI_TT_GRID_DESC", "Descrição técnica (primeira linha)");
   const mun = r.municipality_name || "—";
   const bai = r.neighborhood_name || "—";
   const loc = mun === "—" && bai === "—" ? "—" : `${mun} · ${bai}`;
   const priNum = parsePriorityNumeric(r.priority);
-  const priDisp = priNum != null ? String(priNum) : "—";
-  const posRaw =
-    r.priority_score != null && !Number.isNaN(Number(r.priority_score))
-      ? String(r.priority_score)
-      : "—";
-  const cbHum = r.flag_customer_callback ? "1" : "0";
-  const cbAuto = r.callback_auto ? "1" : "0";
-  const descLine = formatDescriptionGridLine(r.description, 48);
-  const teamTitle = [r.team_code, r.team_name].filter(Boolean).join(" — ") || "";
-  tr.innerHTML = `
-    <td class="wo-sticky-code">${escapeHtml(r.order_code)}</td>
-    <td class="wo-start">${escapeHtml(formatStartCompact(r.start_time || r.created_at))}</td>
-    <td class="wo-num-cell" title="${escapeHtml(hoursTitle)}">${woNumericCell(workOrderHoursOpen(r))}</td>
-    <td data-col="status"></td>
-    <td><abbr title="${escapeHtml(catTitle)}: ${escapeHtml(orderCategoryLabel(r.category))}">${escapeHtml(orderCategoryAbbr(r.category))}</abbr></td>
-    <td><abbr title="${escapeHtml(orderTypeLabel(r.order_type))}">${escapeHtml(orderTypeAbbr(r.order_type))}</abbr></td>
-    <td class="wo-ellipsis" title="${escapeHtml(r.organization_label || "")}">${escapeHtml(r.organization_label || "—")}</td>
-    <td class="wo-ellipsis" title="${escapeHtml(loc)}">${escapeHtml(loc)}</td>
-    <td class="wo-ellipsis">${escapeHtml(r.equipment_code || "—")}</td>
-    <td class="wo-ellipsis" title="${escapeHtml(r.feeder_code || "")}">${escapeHtml(r.feeder_code || "—")}</td>
-    <td class="wo-num-cell" title="${escapeHtml(affTitle)}">${woNumericCell(r.affected_customers_count)}</td>
-    <td class="wo-num-cell" title="${escapeHtml(compTitle)}">${woNumericCell(r.complaints_linked_count)}</td>
-    <td class="wo-icon-cell">${woFlagsCell(r)}</td>
-    <td class="wo-num-cell" title="${escapeHtml(uiText("UI_TT_PRIORITY_LETTER", "Prioridade operacional (P1…)"))}">${escapeHtml(priDisp)}</td>
-    <td class="wo-num-cell" title="${escapeHtml(uiText("UI_TT_POS_SCORE", "POS / peso numérico para triagem"))}">${escapeHtml(posRaw)}</td>
-    <td class="wo-num-cell" title="${escapeHtml(uiText("UI_TT_CALLBACK_HUM", "Callback humano (operador / contacto directo)"))}">${cbHum}</td>
-    <td class="wo-num-cell" title="${escapeHtml(uiText("UI_TT_CALLBACK_AUTO", "Callback automático (IVR, SMS, BOT)"))}">${cbAuto}</td>
-    <td class="wo-ellipsis" title="${escapeHtml(teamTitle)}">${escapeHtml(r.team_code || "—")}</td>
-    <td class="wo-ellipsis">${escapeHtml(r.owner_username || "—")}</td>
-    <td class="wo-start wo-muted" title="${escapeHtml(updTitle)}">${escapeHtml(formatUpdatedCompact(r.updated_at))}</td>
-    <td class="wo-lock-cell wo-ellipsis" title="${escapeHtml(lockTitle)}">${woLockCell(r)}</td>
-    <td class="wo-desc-cell wo-ellipsis" title="${escapeHtml(descTitle)}">${escapeHtml(descLine)}</td>
-    <td class="wo-summary-cell">${escapeHtml(r.summary || "—")}</td>
-    <td><button type="button" class="mock-btn-open-order" data-i18n="UI_OP_OPEN_DETAIL">${i18nCache.UI_OP_OPEN_DETAIL || "Folha"}</button></td>
-    <td>${mapBtn}</td>
-  `;
+  const ctx = {
+    mapBtn: `<td class="wo-col--map wo-th-sticky-cell">${mapBtnInner}</td>`,
+    affTitle: uiText("UI_TT_AFFECTED", "Número de clientes afectados (decisório)"),
+    compTitle: uiText("UI_TT_COMPLAINTS", "Reclamações / chamadas ligadas a esta ordem"),
+    hoursTitle: uiText("UI_TT_HOURS_OPEN", "Tempo em curso (horas desde o início)"),
+    catTitle: uiText("UI_TT_CATEGORY_GRID", "Categoria operacional (reclamação, reparo, …)"),
+    updTitle: uiText("UI_TT_GRID_UPDATED", "Última actualização do registo"),
+    lockTitle: uiText("UI_TT_GRID_LOCK", "Bloqueio de edição (outro utilizador)"),
+    descTitle: uiText("UI_TT_GRID_DESC", "Descrição técnica (primeira linha)"),
+    loc,
+    priDisp: priNum != null ? String(priNum) : "—",
+    posRaw:
+      r.priority_score != null && !Number.isNaN(Number(r.priority_score))
+        ? String(r.priority_score)
+        : "—",
+    descLine: formatDescriptionGridLine(r.description, 48),
+    teamTitle: [r.team_code, r.team_name].filter(Boolean).join(" — ") || "",
+  };
+
+  if (!omsVisibleColumns.length) rebuildOmsVisibleColumns();
+  let stickyLeft = 0;
+  const parts = [];
+  for (const col of omsVisibleColumns) {
+    let html = buildWorkOrderCellHtml(col.id, r, ctx);
+    if (col.pinned && html.startsWith("<td")) {
+      const style = `left:${stickyLeft}px`;
+      html = html.replace("<td ", `<td style="${style}" `);
+      stickyLeft += col.minWidth;
+    }
+    parts.push(html);
+  }
+  tr.innerHTML = parts.join("");
   const statusTd = tr.querySelector('td[data-col="status"]');
   if (statusTd) statusTd.appendChild(statusSpan);
   return tr;
@@ -3504,8 +4514,10 @@ function buildWorkOrderTr(r) {
 function renderOmsOrderRowsToTbody(rows) {
   const tbody = document.getElementById("oms-orders-tbody");
   if (!tbody) return;
+  if (!omsVisibleColumns.length) renderOmsTableHeader();
   tbody.innerHTML = "";
   rows.forEach((r) => tbody.appendChild(buildWorkOrderTr(r)));
+  highlightOmsOrderRow(selectedWorkOrderId);
 }
 
 async function loadWorkOrdersFromApi() {
@@ -3521,13 +4533,9 @@ async function loadWorkOrdersFromApi() {
     const rows = await res.json();
     workOrdersListCache = rows;
     workOrderRowsById = new Map(rows.map((r) => [String(r.id), r]));
-    renderOmsOrderRowsToTbody(getOmsSortedRows());
-    updateOmsSortHeaderUI();
-    refreshOmsMarkersForZoom();
-    setOmsStatusMessage(
-      rows.length ? "" : i18nCache.UI_OP_NO_ORDERS || "Sem ordens na base.",
-      false
-    );
+    populateOmsFilterOptions(rows);
+    syncOperacaoChromeVisibility();
+    refreshOmsGridFromFilters();
     const lang = document.getElementById("select-language")?.value || "pt";
     loadTranslations(lang);
   } catch (e) {
@@ -3540,6 +4548,119 @@ async function loadWorkOrdersFromApi() {
       e && e.message === "forbidden_oms"
         ? "Sem privilégio para OMS (module.oms)."
         : "Falha ao carregar ordens. Verifique o serviço API e a base de dados (ver docs/mds/DEPLOY.md).",
+      true
+    );
+  }
+}
+
+function setOmsCallsStatusMessage(msg, isError) {
+  const el = document.getElementById("oms-calls-status");
+  if (!el) return;
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = "";
+    el.classList.remove("mock-hint--error");
+    return;
+  }
+  el.hidden = false;
+  el.textContent = msg;
+  el.classList.toggle("mock-hint--error", !!isError);
+}
+
+let omsCallsListCache = [];
+
+function renderOmsCallsRows(rows) {
+  const tbody = document.getElementById("oms-calls-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+  rows.forEach((c) => {
+    const tr = document.createElement("tr");
+    tr.className = "oms-call-row";
+    tr.dataset.workOrderId = c.work_order_id != null ? String(c.work_order_id) : "";
+    const mapBtn =
+      c.focus_lat != null && c.focus_lng != null
+        ? `<button type="button" class="mock-btn-ir oms-call-go-map" data-lat="${c.focus_lat}" data-lng="${c.focus_lng}" data-wo="${escapeHtml(
+            String(c.work_order_id || "")
+          )}">${escapeHtml(uiText("UI_OP_GO_MAP", "Ir para"))}</button>`
+        : "—";
+    const openBtn = c.work_order_id
+      ? `<button type="button" class="mock-btn-open-order oms-call-open-wo" data-wo="${escapeHtml(
+          String(c.work_order_id)
+        )}">${escapeHtml(uiText("UI_OP_OPEN_DETAIL", "Folha"))}</button>`
+      : "";
+    tr.innerHTML = `
+      <td>${escapeHtml(c.complaint_ref || "—")}</td>
+      <td>${escapeHtml(c.order_code || "—")}</td>
+      <td>${escapeHtml(c.channel || "—")}</td>
+      <td class="wo-ellipsis" title="${escapeHtml(
+        [c.caller_name, c.contact_phone].filter(Boolean).join(" · ")
+      )}">${escapeHtml(c.caller_name || "—")}</td>
+      <td>${escapeHtml(c.status || "—")}</td>
+      <td class="wo-ellipsis" title="${escapeHtml(c.summary || "")}">${escapeHtml(
+        c.summary || "—"
+      )}</td>
+      <td class="wo-start">${escapeHtml(formatTs(c.received_at))}</td>
+      <td class="oms-call-actions">${mapBtn} ${openBtn}</td>`;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll(".oms-call-go-map").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const lat = parseFloat(btn.getAttribute("data-lat"));
+      const lng = parseFloat(btn.getAttribute("data-lng"));
+      const wo = btn.getAttribute("data-wo");
+      if (Number.isFinite(lat) && Number.isFinite(lng) && map) {
+        map.setView([lat, lng], Math.max(map.getZoom(), 16));
+      }
+      if (wo) {
+        selectedWorkOrderId = String(wo);
+        const full = workOrderRowsById.get(String(wo));
+        if (full) renderOperDetailWorkOrder(full);
+        highlightOmsOrderRow(selectedWorkOrderId);
+        refreshOmsMarkersForZoom();
+      }
+    });
+  });
+  tbody.querySelectorAll(".oms-call-open-wo").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wo = btn.getAttribute("data-wo");
+      if (wo) void openOrderSheetModal(wo);
+    });
+  });
+}
+
+async function loadOmsCallsFromApi() {
+  const tbody = document.getElementById("oms-calls-tbody");
+  if (!tbody) return;
+  setOmsCallsStatusMessage(
+    uiText("UI_OP_OMS_CALLS_LOADING", "A carregar chamadas…"),
+    false
+  );
+  try {
+    const res = await fetch("/api/oms/calls", { headers: buildSessionHeaders() });
+    if (isForbiddenResponse(res)) throw new Error("forbidden_oms");
+    if (!res.ok) throw new Error("bad response");
+    const data = await res.json();
+    omsCallsListCache = Array.isArray(data.calls) ? data.calls : Array.isArray(data) ? data : [];
+    renderOmsCallsRows(omsCallsListCache);
+    const n = omsCallsListCache.length;
+    setOmsCallsStatusMessage(
+      n
+        ? uiText("UI_OP_OMS_CALLS_COUNT", "{n} chamada(s)")
+            .replace("{n}", String(n))
+        : uiText("UI_OP_OMS_CALLS_EMPTY", "Sem chamadas/reclamações registadas."),
+      false
+    );
+    const lang = document.getElementById("select-language")?.value || "pt";
+    loadTranslations(lang);
+  } catch (e) {
+    omsCallsListCache = [];
+    tbody.innerHTML = "";
+    setOmsCallsStatusMessage(
+      e && e.message === "forbidden_oms"
+        ? "Sem privilégio para OMS (module.oms)."
+        : uiText("UI_OP_OMS_CALLS_FAIL", "Falha ao carregar chamadas."),
       true
     );
   }
@@ -3688,8 +4809,7 @@ async function ensureDefaultCircuitDetailLoaded() {
       const r = await fetch("/api/schematic/views", { headers: buildSessionHeaders() });
       if (r.ok) schematicViewList = await r.json();
     }
-    const preferred =
-      schematicViewList.find((v) => v.code === "demo_tree_se") || schematicViewList[0];
+    const preferred = pickPreferredSchematicView(schematicViewList);
     if (preferred) {
       const dr = await fetch(`/api/schematic/views/${preferred.id}`, {
         headers: buildSessionHeaders(),
@@ -3734,7 +4854,7 @@ async function populateAndSelectSchematicViewByDomain() {
   if (prev && filtered.some((v) => String(v.id) === prev)) {
     sel.value = prev;
   } else {
-    const preferred = filtered.find((v) => v.code === "demo_tree_se") || filtered[0];
+    const preferred = pickPreferredSchematicView(filtered);
     if (preferred) sel.value = String(preferred.id);
   }
   await refreshSchematicPanel(parseInt(sel.value, 10));
@@ -3830,10 +4950,12 @@ function deriveClientNodeOperationalState(n) {
     Boolean(n.operational_state && n.operational_state.is_tie_switch);
   const defNorm = isTie ? 2 : 1;
 
+  const n0 = Number(n.normal_status_0 ?? props.normal_status_0 ?? defNorm);
   const n1 = Number(n.normal_status_1 ?? props.normal_status_1 ?? defNorm);
   const n2 = Number(n.normal_status_2 ?? props.normal_status_2 ?? defNorm);
   const n3 = Number(n.normal_status_3 ?? props.normal_status_3 ?? defNorm);
 
+  let s0 = Number(override?.status_0 ?? n.status_0 ?? n0);
   let s1 = Number(override?.status_1 ?? n.status_1 ?? (props.abnormal_open_phase === "B" ? 1 : n1));
   let s2 = Number(override?.status_2 ?? n.status_2 ?? (props.abnormal_open_phase === "B" ? 2 : n2));
   let s3 = Number(override?.status_3 ?? n.status_3 ?? (props.abnormal_open_phase === "B" ? 1 : n3));
@@ -3844,17 +4966,35 @@ function deriveClientNodeOperationalState(n) {
   );
 
   if (n.operational_state && !override) {
-    return n.operational_state;
+    const base = n.operational_state;
+    if (base.phases && !base.phases.D && !base.phases.d) {
+      const dCur = Number(n.status_0 ?? s0) === 2 ? "open" : "closed";
+      const dNorm = Number(n.normal_status_0 ?? n0) === 2 ? "open" : "closed";
+      return {
+        ...base,
+        phases: {
+          ...base.phases,
+          D: { current: dCur, normal: dNorm, abnormal: dCur !== dNorm },
+          d: Number(n.status_0 ?? s0),
+          normal_d: Number(n.normal_status_0 ?? n0),
+        },
+        open_phases: Array.from(
+          new Set([...(base.open_phases || []), ...(dCur === "open" ? ["D"] : [])])
+        ),
+      };
+    }
+    return base;
   }
 
   const phases = {
     A: { current: s1 === 2 ? "open" : "closed", normal: n1 === 2 ? "open" : "closed", abnormal: s1 !== n1 },
     B: { current: s2 === 2 ? "open" : "closed", normal: n2 === 2 ? "open" : "closed", abnormal: s2 !== n2 },
     C: { current: s3 === 2 ? "open" : "closed", normal: n3 === 2 ? "open" : "closed", abnormal: s3 !== n3 },
+    D: { current: s0 === 2 ? "open" : "closed", normal: n0 === 2 ? "open" : "closed", abnormal: s0 !== n0 },
   };
-  const openPhases = ["A", "B", "C"].filter((p) => phases[p].current === "open");
-  const abnormalPhases = ["A", "B", "C"].filter((p) => phases[p].abnormal);
-  const isFullyOpen = openPhases.length === 3;
+  const openPhases = ["A", "B", "C", "D"].filter((p) => phases[p].current === "open");
+  const abnormalPhases = ["A", "B", "C", "D"].filter((p) => phases[p].abnormal);
+  const isFullyOpen = ["A", "B", "C"].every((p) => phases[p].current === "open") || s0 === 2;
   const isAbnormal = abnormalPhases.length > 0;
   const hasHoldTag = monId === 3;
 
@@ -3900,42 +5040,160 @@ function buildClientDidacticBadges(opState, deenergizedByUpstream, upstreamOpenP
   return badges;
 }
 
-function renderPhasesPillsHtml(opState) {
+function resolveAbcdChannelLabel(domain) {
+  const d = String(domain || "electric").toLowerCase();
+  if (d === "water" || d === "gas") {
+    return uiText("UI_OP_ESQ_ABCD_PIPES", "Tubulações A B C D");
+  }
+  if (d === "telecom" || d === "ftth") {
+    return uiText("UI_OP_ESQ_ABCD_FIBERS", "Canais / fibras A B C D");
+  }
+  return uiText("UI_OP_ESQ_ABCD_PHASES", "Fases A B C D");
+}
+
+function getPhaseEntryFromOp(phObj, letter) {
+  if (!phObj) return { current: "closed", normal: "closed", abnormal: false };
+  if (phObj[letter] && typeof phObj[letter] === "object") return phObj[letter];
+  const low = letter.toLowerCase();
+  const curVal = phObj[low];
+  const normVal = phObj[`normal_${low}`] ?? 1;
+  if (curVal == null) return { current: "closed", normal: "closed", abnormal: false };
+  return {
+    current: Number(curVal) === 2 ? "open" : "closed",
+    normal: Number(normVal) === 2 ? "open" : "closed",
+    abnormal: Number(curVal) !== Number(normVal),
+  };
+}
+
+function renderPhasesPillsHtml(opState, domain) {
   if (!opState || !opState.phases) return "";
   const phObj = opState.phases;
-  const getPhaseEntry = (letter) => {
-    if (phObj[letter] && typeof phObj[letter] === "object") return phObj[letter];
-    const low = letter.toLowerCase();
-    const curVal = phObj[low];
-    const normVal = phObj[`normal_${low}`] ?? 1;
-    if (curVal == null) return { current: "closed", normal: "closed", abnormal: false };
-    return {
-      current: Number(curVal) === 2 ? "open" : "closed",
-      normal: Number(normVal) === 2 ? "open" : "closed",
-      abnormal: Number(curVal) !== Number(normVal),
-    };
-  };
-  const pills = ["A", "B", "C"].map((ph) => {
-    const info = getPhaseEntry(ph);
+  const channelTitle = resolveAbcdChannelLabel(domain);
+  const pills = ["A", "B", "C", "D"].map((ph) => {
+    const info = getPhaseEntryFromOp(phObj, ph);
     let cls = "esq-phase-pill--closed";
     let stTxt = "F";
     if (info.current === "open") {
       cls = info.abnormal ? "esq-phase-pill--open-abnormal" : "esq-phase-pill--open-normal";
       stTxt = "A";
     }
-    return `<span class="esq-phase-pill ${cls}" title="Fase ${ph}: ${
+    return `<span class="esq-phase-pill ${cls}" title="${escapeHtml(channelTitle)} · ${ph}: ${
       info.current === "open" ? "Aberta" : "Fechada"
     } (Normal: ${info.normal === "open" ? "Aberta" : "Fechada"})">${ph}:${stTxt}</span>`;
   });
-  return `<div class="esq-phases-bar">${pills.join("")}</div>`;
+  return `<div class="esq-phases-bar" aria-label="${escapeHtml(channelTitle)}">${pills.join("")}</div>`;
 }
 
-function renderDidacticNodeCard(n, upstreamEffect) {
+/** Papel didático do nó — trechos/condutores (passthrough) saem do diagrama claro. */
+function schematicNodeDidacticRole(n) {
+  const s = String(n.symbol_code || n.equipment_type_code || n.type_code || "").toLowerCase();
+  const props = n && typeof n.props === "object" && n.props !== null ? n.props : {};
+  if (props.role) {
+    const r = String(props.role).toLowerCase();
+    if (["source", "switch", "load", "tie", "feeder", "passthrough"].includes(r)) return r;
+  }
+  if (/substation|source|eta|reservat|city.?gate|olt|pop/.test(s)) return "source";
+  if (/tie|socorro/.test(s)) return "tie";
+  if (/recloser|breaker|switch|fuse|valve|chave|religador|seccionador/.test(s)) return "switch";
+  if (/trafo|transformer|consumer|carga|load|erp|vrp|cto|splitter|meter|rmu/.test(s)) return "load";
+  if (/feeder|alimentador|adutora|trunk|busbar|barramento/.test(s)) return "feeder";
+  if (/conductor|cable|span|trecho|pipe|duct|fiber.?span|hop/.test(s)) return "passthrough";
+  return "other";
+}
+
+/**
+ * Selecciona nós-chave do unifilar claro (sem cada trecho / hop de cabo).
+ * Mantém fonte, manobra, carga e NA. Omite passthrough, alimentadores «limpos»
+ * (nome pode constar na aresta) e "other" sem anomalia.
+ */
+function selectKeyNodesForClearFlow(nodes) {
+  const ranked = (nodes || []).slice().sort((a, b) => Number(a.seq_no) - Number(b.seq_no));
+  const filtered = ranked.filter((n) => {
+    const role = schematicNodeDidacticRole(n);
+    if (role === "passthrough") return false;
+    if (role === "feeder") {
+      const op = deriveClientNodeOperationalState(n);
+      return Boolean(op.is_abnormal_state || op.has_hold_tag);
+    }
+    if (role === "other") {
+      const op = deriveClientNodeOperationalState(n);
+      return Boolean(op.is_abnormal_state || op.has_hold_tag || op.is_tie_switch);
+    }
+    return true;
+  });
+  return filtered.length ? filtered : ranked;
+}
+
+function renderAbcdFlowTracksHtml(opState, domain, deenergized) {
+  const phObj = opState && opState.phases ? opState.phases : null;
+  const channelTitle = resolveAbcdChannelLabel(domain);
+  const tracks = ["A", "B", "C", "D"].map((ph) => {
+    const info = getPhaseEntryFromOp(phObj, ph);
+    let mod = "esq-flow-track--closed";
+    if (deenergized || info.current === "open") {
+      mod = info.abnormal ? "esq-flow-track--open-abnormal" : "esq-flow-track--open";
+    } else if (info.abnormal) {
+      mod = "esq-flow-track--abnormal";
+    }
+    return `<span class="esq-flow-track ${mod}" title="${escapeHtml(channelTitle)} ${ph}">${ph}</span>`;
+  });
+  return `<div class="esq-flow-tracks" aria-label="${escapeHtml(channelTitle)}">${tracks.join("")}</div>`;
+}
+
+function renderClearFlowConnectorHtml(fromNode, toNode, edge, upMap, domain, domUnits) {
+  const toOp = deriveClientNodeOperationalState(toNode);
+  const up = upMap.get(Number(toNode.id)) || {};
+  const deenergized = Boolean(up.deenergized_by_upstream) || Boolean(toOp.is_fully_open);
+  const isTie = String(edge?.edge_kind || "") === "tie_open" || toOp.is_tie_switch;
+  const pLabel = domUnits?.primaryLabel || "P";
+  const pUnit = domUnits?.primaryUnit || "kW";
+  const pVal = edge ? formatSchematicPowerKw(edge.active_power_kw) : "—";
+  const elab = edge?.label
+    ? `<span class="esq-flow-edge-label">${escapeHtml(String(edge.label).slice(0, 24))}</span>`
+    : "";
+  return `<div class="esq-flow-link${isTie ? " esq-flow-link--tie" : ""}${
+    deenergized ? " esq-flow-link--deenergized" : ""
+  }" role="group" aria-label="Fluxo ${escapeHtml(String(fromNode.label || ""))} → ${escapeHtml(
+    String(toNode.label || "")
+  )}">
+    <div class="esq-flow-arrow" aria-hidden="true">↓</div>
+    <div class="esq-flow-arrow-caption">${escapeHtml(
+      uiText("UI_OP_ESQ_FLOW_DIR", "Fluxo")
+    )}</div>
+    ${renderAbcdFlowTracksHtml(toOp, domain, deenergized)}
+    <div class="esq-flow-meta">${escapeHtml(pLabel)} <strong>${escapeHtml(String(pVal))}</strong> ${escapeHtml(
+      String(pUnit)
+    )}${elab ? ` · ${elab}` : ""}</div>
+  </div>`;
+}
+
+/**
+ * Unifilar claro: Fonte → manobras → carga, seta de fluxo, faixas ABCD, só nós-chave.
+ */
+function renderClearFlowUnifilarHtml(keyNodes, edges, upMap, domain, domUnits) {
+  if (!keyNodes.length) return `<p class="mock-hint">—</p>`;
+  const parts = [];
+  for (let i = 0; i < keyNodes.length; i += 1) {
+    const n = keyNodes[i];
+    parts.push(renderDidacticNodeCard(n, upMap.get(Number(n.id))));
+    if (i < keyNodes.length - 1) {
+      const next = keyNodes[i + 1];
+      const e = findSchematicEdgeBetween(edges, n.id, next.id);
+      parts.push(renderClearFlowConnectorHtml(n, next, e, upMap, domain, domUnits));
+    }
+  }
+  return `<div class="esq-flow-board" role="img" aria-label="${escapeHtml(
+    uiText("UI_OP_ESQ_FLOW_ARIA", "Diagrama de rede com sentido de fluxo e canais A B C D")
+  )}">${parts.join("")}</div>`;
+}
+
+function renderDidacticNodeCard(n, upstreamEffect, domain) {
   const op = deriveClientNodeOperationalState(n);
   const up = upstreamEffect || n.upstream_effect || {
     deenergized_by_upstream: false,
     upstream_open_phases: [],
   };
+  const viewDomain = domain || (esqLastDetail && resolveViewUtilityDomain(esqLastDetail.view)) || "electric";
   const badges = buildClientDidacticBadges(
     op,
     up.deenergized_by_upstream,
@@ -4061,7 +5319,7 @@ function renderDidacticNodeCard(n, upstreamEffect) {
     <div class="esq-node-sym esq-sym--${symKey}" title="${symTitle}"></div>
     <div class="esq-node-label">${escapeHtml(String(n.label))}</div>
     <div class="esq-badges-row">${badgesHtml}</div>
-    ${renderPhasesPillsHtml(op)}
+    ${renderPhasesPillsHtml(op, viewDomain)}
     ${eqHint}
     ${rollupHtml}
     <div class="esq-node-actions">${goMap}</div>
@@ -4435,38 +5693,41 @@ function renderSchematicDetail(detail) {
         </div>
       </div>`;
   } else {
-    // Modo Unifilar em Escada (Ladder)
-    const parts = [];
-    for (let i = 0; i < nodes.length; i += 1) {
-      const n = nodes[i];
-      parts.push(renderDidacticNodeCard(n, upMap.get(Number(n.id))));
-      if (i < nodes.length - 1) {
-        const e = findSchematicEdgeBetween(edges, n.id, nodes[i + 1].id);
-        if (e) {
-          const p = formatSchematicPowerKw(e.active_power_kw);
-          const q = formatSchematicPowerKw(e.reactive_power_kvar);
-          const isTieEdge = String(e.edge_kind || "") === "tie_open";
-          const elab = e.label
-            ? `<div class="esq-edge-legend" title="${escapeHtml(String(e.label))}">${escapeHtml(
-                String(e.label)
-              )}</div>`
-            : "";
-          parts.push(
-            `<div class="esq-connector" role="group" aria-label="Ligação"><div class="esq-connector-line${
-              isTieEdge ? " esq-connector-line--dashed" : ""
-            }"></div><div class="esq-connector-pq">${escapeHtml(pLabel)} <strong>${p}</strong> · ${escapeHtml(
-              qLabel
-            )} <strong>${q}</strong></div><div class="esq-connector-elab">${elab}</div></div>`
-          );
-        } else {
-          parts.push(
-            '<div class="esq-connector" role="separator"><div class="esq-connector-line esq-connector-line--dashed"></div></div>'
-          );
-        }
-      }
-    }
+    // Unifilar claro: só nós-chave + seta de fluxo + faixas A B C D (sem cada trecho)
+    const keyNodes = selectKeyNodesForClearFlow(nodes);
+    const skipped = Math.max(0, nodes.length - keyNodes.length);
+    const abcdLabel = resolveAbcdChannelLabel(viewDomain);
     root.innerHTML =
-      head + `<div class="esq-ladder" role="img" aria-label="Unifilar">${parts.join("")}</div>`;
+      head +
+      `<div class="esq-flow-legend">
+        <span class="esq-flow-legend__dir">↓ ${escapeHtml(
+          uiText("UI_OP_ESQ_FLOW_DIR_HINT", "Sentido do fluxo: Fonte → Manobra → Carga")
+        )}</span>
+        <span class="esq-flow-legend__abcd">${escapeHtml(abcdLabel)} · F=fechado · A=aberto</span>
+        ${
+          skipped > 0
+            ? `<span class="esq-flow-legend__skip">${escapeHtml(
+                uiText(
+                  "UI_OP_ESQ_FLOW_SKIP",
+                  "Trechos intermédios omitidos"
+                )
+              )} (${skipped})</span>`
+            : ""
+        }
+      </div>
+      <p class="mock-hint esq-ladder-hint">${escapeHtml(
+        uiText(
+          "UI_OP_ESQ_LADDER_HINT",
+          "Diagrama didático: equipamentos-chave apenas. Faixas A–D = fases (energia) ou tubulações/canais (água/gás/telecom)."
+        )
+      )}</p>
+      <div class="esq-ladder esq-ladder--market esq-ladder--flow">${renderClearFlowUnifilarHtml(
+        keyNodes,
+        edges,
+        upMap,
+        viewDomain,
+        domUnits
+      )}</div>`;
   }
 
   root.querySelectorAll(".esq-node-card").forEach((cardEl) => {
@@ -4621,213 +5882,170 @@ function computeCircuitSegmentUpstreamDownstream(detail, targetNodeId) {
  * Gera um Grafo SVG Direcionado Interativo de toda a Rede Primária do circuito.
  * Destaca o nó selecionado, os equipamentos a Montante (azul), a Jusante (âmbar) e as Chaves NA de Fronteira (roxo tracejado).
  */
-function renderPrimaryNetworkSvgGraph(detail, topo) {
-  const nodes = topo.nodes;
-  const edges = topo.edges;
-  if (!nodes.length) return "";
+/** Opções do grafo primário (toolbar Destacar / rede completa). */
+let primaryGraphViewOpts = {
+  highlight: true,
+  showSecondaries: false,
+  showTies: false,
+  showBay: true,
+  showFullNetwork: false,
+  expandedIds: [],
+  preferredSpineNodeId: null,
+};
 
-  const upMap = computeClientUpstreamMap(nodes, edges);
-  const depthMap = new Map();
-  const bfs = [];
-  topo.roots.forEach((r) => {
-    depthMap.set(Number(r.id), 0);
-    bfs.push(Number(r.id));
+/** Prefere circuitos densos / realistas sobre demos curtas. */
+function pickPreferredSchematicView(list) {
+  const arr = Array.isArray(list) ? list : [];
+  return (
+    arr.find((v) => v.code === "mv_dense_circuito_norte") ||
+    arr.find((v) => v.code === "mv_dense_circuito_sul") ||
+    arr.find((v) => v.code === "mv_real_se_centro") ||
+    arr.find((v) => v.code === "demo_tree_se") ||
+    arr[0] ||
+    null
+  );
+}
+
+/** Entre vistas devolvidas por by-equipment, escolhe a mais específica / densa. */
+function pickBestViewForEquipment(views, eqCode) {
+  const list = Array.isArray(views) ? views.slice() : [];
+  if (!list.length) return null;
+  const code = String(eqCode || "").toUpperCase();
+  if (code.startsWith("MV_D1") || code.includes("NORTE")) {
+    const n = list.find((v) => v.code === "mv_dense_circuito_norte");
+    if (n) return n;
+  }
+  if (code.startsWith("MV_D2") || code.includes("SUL")) {
+    const s = list.find((v) => v.code === "mv_dense_circuito_sul");
+    if (s) return s;
+  }
+  list.sort((a, b) => {
+    const da = Number(a.ancestor_depth) || 0;
+    const db = Number(b.ancestor_depth) || 0;
+    if (da !== db) return da - db;
+    const denseScore = (c) => (/dense|mv_d/i.test(String(c || "")) ? 0 : 1);
+    return denseScore(a.code) - denseScore(b.code) || Number(a.id) - Number(b.id);
   });
-  while (bfs.length) {
-    const cur = bfs.shift();
-    const d = depthMap.get(cur) || 0;
-    (topo.childrenMap.get(cur) || []).forEach((ch) => {
-      if (!depthMap.has(ch)) {
-        depthMap.set(ch, d + 1);
-        bfs.push(ch);
+  return list[0];
+}
+let primaryGraphLastDetail = null;
+let primaryGraphLastTopo = null;
+
+/**
+ * Grafo da Rede Primária — módulo `primary-network-graph` v2
+ * (unifilar vertical no caminho do foco; refs PowSyBl / ELK).
+ * @see docs/mds/MODULE_PRIMARY_NETWORK_GRAPH.md
+ */
+function renderPrimaryNetworkSvgGraph(detail, topo, viewOpts) {
+  const nodes = topo.nodes || [];
+  if (!nodes.length) return "";
+  primaryGraphLastDetail = detail;
+  primaryGraphLastTopo = topo;
+  const opts = viewOpts || primaryGraphViewOpts;
+  const PNG = typeof window !== "undefined" ? window.TabGisPrimaryNetworkGraph : null;
+  if (PNG && typeof PNG.renderCard === "function") {
+    return PNG.renderCard(
+      detail,
+      topo,
+      {
+        escapeHtml,
+        uiText,
+        deriveClientNodeOperationalState,
+        computeClientUpstreamMap,
+        getPhaseEntryFromOp,
+      },
+      opts
+    );
+  }
+  return `<p class="mock-hint">${escapeHtml(
+    "Módulo primary-network-graph não carregado — verifique os scripts em index.html."
+  )}</p>`;
+}
+
+/** Liga checkboxes, chips ▸ ramais, tooltips i18n e re-renderiza o grafo. */
+function bindPrimaryGraphToolbar(rootEl) {
+  if (!rootEl) return;
+  const card = rootEl.querySelector("[data-png-root]") || rootEl.querySelector(".primary-graph-card");
+  if (!card) return;
+  const PNG = window.TabGisPrimaryNetworkGraph;
+  if (PNG && typeof PNG.bindTooltips === "function") {
+    PNG.bindTooltips(card, { uiText, escapeHtml });
+  }
+  if (PNG && typeof PNG.scrollToFocusOrAlert === "function") {
+    // defer: layout/SVG já no DOM
+    requestAnimationFrame(() => PNG.scrollToFocusOrAlert(card));
+  }
+  const rerender = () => {
+    if (!PNG || !primaryGraphLastDetail || !primaryGraphLastTopo) return;
+    const wrap = card.parentElement;
+    if (!wrap) return;
+    const html = renderPrimaryNetworkSvgGraph(
+      primaryGraphLastDetail,
+      primaryGraphLastTopo,
+      primaryGraphViewOpts
+    );
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    const next = tmp.firstElementChild;
+    if (next) {
+      card.replaceWith(next);
+      bindPrimaryGraphToolbar(wrap);
+      if (typeof bindOperDetailCircuitGraphEvents === "function") {
+        bindOperDetailCircuitGraphEvents(rootEl.closest(".oper-detail-body") || rootEl);
       }
+    }
+  };
+  const syncOptsFromToolbar = () => {
+    if (PNG && PNG.readToolbarOpts) {
+      primaryGraphViewOpts = PNG.readToolbarOpts(card, primaryGraphViewOpts);
+    }
+    rerender();
+  };
+  card.querySelector(".png-opt-highlight")?.addEventListener("change", syncOptsFromToolbar);
+  card.querySelector(".png-opt-secondaries")?.addEventListener("change", syncOptsFromToolbar);
+  card.querySelector(".png-opt-ties")?.addEventListener("change", syncOptsFromToolbar);
+  card.querySelector(".png-opt-bay")?.addEventListener("change", syncOptsFromToolbar);
+  card.querySelector(".png-opt-full")?.addEventListener("change", syncOptsFromToolbar);
+  card.querySelector(".png-opt-clear-spine")?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    primaryGraphViewOpts = PNG && PNG.setPreferredSpine
+      ? PNG.setPreferredSpine(primaryGraphViewOpts, null)
+      : Object.assign({}, primaryGraphViewOpts, { preferredSpineNodeId: null });
+    rerender();
+  });
+  if (PNG && typeof PNG.bindExpandChips === "function") {
+    PNG.bindExpandChips(card, (primaryId) => {
+      primaryGraphViewOpts = PNG.toggleExpandedPrimary
+        ? PNG.toggleExpandedPrimary(primaryGraphViewOpts, primaryId)
+        : primaryGraphViewOpts;
+      rerender();
     });
   }
-  nodes.forEach((n, idx) => {
-    if (!depthMap.has(Number(n.id))) depthMap.set(Number(n.id), idx);
-  });
-
-  const maxDepth = Math.max(1, ...Array.from(depthMap.values()));
-  const nodeW = 128;
-  const nodeH = 44;
-  const colStep = Math.max(152, Math.floor(700 / Math.max(2, maxDepth + 1)));
-  const svgW = Math.max(680, (maxDepth + 1) * colStep + 60);
-
-  // Agrupa nós por profundidade e atribui Y por ramal (east em cima, west embaixo, source/tie no meio)
-  const coords = new Map();
-  const laneBuckets = new Map();
-  nodes.forEach((n) => {
-    const id = Number(n.id);
-    const d = depthMap.get(id) || 0;
-    const props = (n && typeof n.props === "object" && n.props !== null) ? n.props : {};
-    const br = String(props.branch || "").toLowerCase();
-    const op = deriveClientNodeOperationalState(n);
-    let lane = 1;
-    if (br === "east") lane = 0;
-    else if (br === "west") lane = 2;
-    else if (op.is_tie_switch || br === "tie_east_west") lane = 1;
-    const key = `${d}:${lane}`;
-    const idxInLane = laneBuckets.get(key) || 0;
-    laneBuckets.set(key, idxInLane + 1);
-    const x = 30 + d * colStep;
-    const yBase = lane === 0 ? 34 : lane === 2 ? 174 : 104;
-    const y = yBase + idxInLane * 54;
-    coords.set(id, { x, y });
-  });
-
-  const maxY = Math.max(230, ...Array.from(coords.values()).map((c) => c.y + nodeH + 24));
-  const focusId = topo.focusNode ? Number(topo.focusNode.id) : null;
-
-  const edgeSvg = edges
-    .map((e) => {
-      const f = coords.get(Number(e.from_node_id));
-      const t = coords.get(Number(e.to_node_id));
-      if (!f || !t) return "";
-      const x1 = f.x + nodeW;
-      const y1 = f.y + nodeH / 2;
-      const x2 = t.x;
-      const y2 = t.y + nodeH / 2;
-      const isTie = String(e.edge_kind || "") === "tie_open";
-      const isUpstreamEdge =
-        focusId != null &&
-        (topo.upstreamSet.has(Number(e.from_node_id)) || Number(e.from_node_id) === focusId) &&
-        (topo.upstreamSet.has(Number(e.to_node_id)) || Number(e.to_node_id) === focusId);
-      const isDownstreamEdge =
-        focusId != null &&
-        (Number(e.from_node_id) === focusId || topo.downstreamSet.has(Number(e.from_node_id))) &&
-        topo.downstreamSet.has(Number(e.to_node_id));
-
-      let stroke = "#475569";
-      let width = 2;
-      if (isTie) {
-        stroke = "#c084fc";
-        width = 2;
-      } else if (isUpstreamEdge) {
-        stroke = "#38bdf8";
-        width = 3;
-      } else if (isDownstreamEdge) {
-        stroke = "#f59e0b";
-        width = 3;
-      }
-      const dash = isTie ? ' stroke-dasharray="6 4"' : "";
-      const mx = Math.round((x1 + x2) / 2);
-      const pathD = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
-      const lbl = e.label ? String(e.label).slice(0, 18) : "";
-      return `<g>
-        <path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="${width}"${dash} marker-end="url(#pg-arrow-${
-          isTie ? "tie" : isUpstreamEdge ? "up" : isDownstreamEdge ? "down" : "def"
-        })" />
-        ${
-          lbl
-            ? `<text x="${mx}" y="${Math.round((y1 + y2) / 2) - 4}" text-anchor="middle" fill="#94a3b8" font-size="9">${escapeHtml(
-                lbl
-              )}</text>`
-            : ""
-        }
-      </g>`;
-    })
-    .join("");
-
-  const nodeSvg = nodes
-    .map((n) => {
-      const id = Number(n.id);
-      const c = coords.get(id);
-      if (!c) return "";
-      const op = deriveClientNodeOperationalState(n);
-      const up = upMap.get(id) || {};
-      const isSel = focusId === id;
-      const isUp = topo.upstreamSet.has(id);
-      const isDown = topo.downstreamSet.has(id);
-
-      let fill = "#0f172a";
-      let stroke = "#475569";
-      if (op.has_hold_tag) {
-        fill = "#2d1215";
-        stroke = "#ef4444";
-      } else if (op.is_abnormal_state) {
-        fill = "#3b1d12";
-        stroke = "#f97316";
-      } else if (op.is_tie_switch) {
-        fill = "#221536";
-        stroke = "#c084fc";
-      } else if (up.deenergized_by_upstream || op.is_fully_open) {
-        fill = "#292011";
-        stroke = "#f59e0b";
-      } else if (isSel) {
-        fill = "#0c2d23";
-        stroke = "#22c55e";
-      } else if (isUp) {
-        fill = "#0c2236";
-        stroke = "#38bdf8";
-      } else if (isDown) {
-        fill = "#2b1f0b";
-        stroke = "#f59e0b";
-      }
-
-      const roleTag = isSel
-        ? "🎯 FOCO"
-        : isUp
-        ? "▲ MONTANTE"
-        : isDown
-        ? "▼ JUSANTE"
-        : op.is_tie_switch
-        ? "NA FRONTEIRA"
-        : String(n.equipment_type_code || n.symbol_code || "ATIVO").toUpperCase().slice(0, 14);
-
-      const labelShort = String(n.label || n.equipment_location_desc || `#${id}`).slice(0, 19);
-      const eqCodeShort = String(n.equipment_location_desc || (op.is_tie_switch ? "Chave NA" : "NF")).slice(0, 19);
-
-      return `<g class="primary-graph-node${
-        isSel ? " primary-graph-node--selected" : ""
-      }" data-node-id="${id}" data-equipment-id="${n.equipment_id != null ? n.equipment_id : ""}">
-        ${
-          isSel
-            ? `<rect class="primary-graph-node__ring" x="${c.x - 4}" y="${c.y - 4}" width="${
-                nodeW + 8
-              }" height="${nodeH + 8}" rx="8" fill="none" />`
-            : ""
-        }
-        <rect class="primary-graph-node__box" x="${c.x}" y="${c.y}" width="${nodeW}" height="${nodeH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${
-        isSel ? "2.4" : "1.5"
-      }" />
-        <text x="${c.x + 7}" y="${c.y + 13}" fill="#93c5fd" font-size="8.5" font-weight="700">${escapeHtml(
-        roleTag
-      )}</text>
-        <text x="${c.x + 7}" y="${c.y + 26}" fill="#f8fafc" font-size="10.5" font-weight="700">${escapeHtml(
-        labelShort
-      )}</text>
-        <text x="${c.x + 7}" y="${c.y + 38}" fill="#94a3b8" font-size="8.5">${escapeHtml(
-        eqCodeShort
-      )}</text>
-      </g>`;
-    })
-    .join("");
-
-  return `<div class="primary-graph-card">
-    <div class="primary-graph-card__head">
-      <span class="primary-graph-card__title">🕸️ Grafo da Rede Primária — ${escapeHtml(
-        String(detail?.view?.name || "Circuito")
-      )}</span>
-      <span class="mock-hint" style="margin:0;">
-        <span style="color:#38bdf8;">■ Montante (Pais)</span> ·
-        <span style="color:#22c55e;">■ Selecionado</span> ·
-        <span style="color:#f59e0b;">■ Jusante (Filhos)</span> ·
-        <span style="color:#c084fc;">┅ Chave NA Fronteira</span>
-      </span>
-    </div>
-    <div class="primary-graph-svg-wrap">
-      <svg class="primary-graph-svg" viewBox="0 0 ${svgW} ${maxY}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafo interativo da rede primária">
-        <defs>
-          <marker id="pg-arrow-def" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker>
-          <marker id="pg-arrow-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/></marker>
-          <marker id="pg-arrow-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/></marker>
-          <marker id="pg-arrow-tie" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/></marker>
-        </defs>
-        ${edgeSvg}
-        ${nodeSvg}
-      </svg>
-    </div>
-  </div>`;
+  if (PNG && typeof PNG.bindPromoteSpine === "function") {
+    PNG.bindPromoteSpine(card, (nodeId) => {
+      primaryGraphViewOpts = PNG.setPreferredSpine
+        ? PNG.setPreferredSpine(primaryGraphViewOpts, nodeId)
+        : Object.assign({}, primaryGraphViewOpts, {
+            preferredSpineNodeId: Number(nodeId),
+          });
+      rerender();
+    });
+  }
+  if (PNG && typeof PNG.bindGeoGoldenRule === "function") {
+    PNG.bindGeoGoldenRule(card, { uiText, escapeHtml });
+    const wrap = card.querySelector(".png-sld-wrap");
+    if (wrap && !wrap.dataset.geoMapWired) {
+      wrap.dataset.geoMapWired = "1";
+      wrap.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest && ev.target.closest(".png-geo-map-btn");
+        if (!btn) return;
+        const lat = Number(btn.getAttribute("data-lat"));
+        const lng = Number(btn.getAttribute("data-lng"));
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        focusOperationalMapOnSchematicElement(lat, lng, { fromGis: true });
+      });
+    }
+  }
 }
 
 /**
@@ -4907,11 +6125,211 @@ function renderCircuitFullTreeHtml(topo) {
 }
 
 /**
- * Monta o HTML completo da seção Grafo + Trecho (Montante/Jusante) + Chaves NA + Árvore do Circuito
- * para exibição no painel de detalhes (#oper-detail-pane).
+ * Unifilar compacto tipo mercado (escada Fonte → … → Foco → Jusante) para o detalhe da Ordem OMS.
+ * O grafo completo fica em &lt;details&gt; fechado — a ficha da ordem vem sempre primeiro.
+ * @param {object} detail
+ * @param {object | null} selectedNode
  */
-function buildCircuitAndGraphDetailSectionHtml(detail, selectedNode) {
+/**
+ * Resolve vista unifilar para o activo da OS (directo ou antecessor na hierarquia).
+ * Fallback cliente sobe parent_equipment_id se a API ainda só fizer match directo.
+ */
+async function resolveSchematicViewsForOrderEquipment(eqCode) {
+  const headers = buildSessionHeaders();
+  const br = await fetch(
+    `/api/schematic/views/by-equipment?code=${encodeURIComponent(eqCode)}`,
+    { headers }
+  );
+  if (!br.ok) return null;
+  const resolved = await br.json();
+  if (resolved.matched && Array.isArray(resolved.views) && resolved.views.length) {
+    return resolved;
+  }
+
+  const leafEquipment = resolved.equipment || null;
+  let eqId =
+    leafEquipment && leafEquipment.id != null ? Number(leafEquipment.id) : null;
+  if (!eqId) return resolved;
+
+  for (let depth = 0; depth < 12; depth += 1) {
+    const er = await fetch(`/api/equipment/${eqId}`, { headers });
+    if (!er.ok) break;
+    const eq = await er.json();
+    const parentId =
+      eq.parent_equipment_id != null ? Number(eq.parent_equipment_id) : null;
+    if (!parentId) break;
+
+    const pr = await fetch(
+      `/api/schematic/views/by-equipment?equipment_id=${parentId}`,
+      { headers }
+    );
+    if (!pr.ok) break;
+    const parentResolved = await pr.json();
+    if (parentResolved.matched && Array.isArray(parentResolved.views) && parentResolved.views.length) {
+      const viaView = parentResolved.views[0];
+      const viaCode =
+        viaView.matched_equipment_code ||
+        (parentResolved.equipment && parentResolved.equipment.code) ||
+        eq.location_desc;
+      return {
+        ...parentResolved,
+        matched: true,
+        match_mode: "ancestor",
+        equipment: leafEquipment,
+        resolved_via: {
+          equipment_id: viaView.matched_equipment_id || parentId,
+          code: viaCode,
+          type_label:
+            viaView.matched_equipment_type ||
+            (parentResolved.equipment && parentResolved.equipment.type_label) ||
+            null,
+          depth: depth + 1,
+        },
+        hint:
+          "Matched via parent hierarchy (asset itself is not on schematic.view_node).",
+      };
+    }
+    eqId = parentId;
+  }
+  return resolved;
+}
+
+function buildOrderNetworkContextHtml(detail, selectedNode, resolveMeta) {
   if (!detail || !Array.isArray(detail.nodes) || !detail.nodes.length) return "";
+  const targetId = selectedNode ? Number(selectedNode.id) : esqSelectedNodeId;
+  const topo = computeCircuitSegmentUpstreamDownstream(detail, targetId);
+  const focus = topo.focusNode;
+  if (!focus) return "";
+
+  const viewDomain = resolveViewUtilityDomain(detail.view);
+  const abcdLabel = resolveAbcdChannelLabel(viewDomain);
+  const meta = resolveMeta && typeof resolveMeta === "object" ? resolveMeta : {};
+  const ancestorBanner =
+    meta.matchMode === "ancestor" && meta.resolvedVia
+      ? `<p class="mock-hint oper-detail-network__via">${escapeHtml(
+          uiText(
+            "UI_OP_DETAIL_NETWORK_VIA_ANCESTOR",
+            "Activo da ordem fora do unifilar — a mostrar topologia pelo montante cadastrado"
+          )
+        )}: <strong>${escapeHtml(String(meta.leafCode || ""))}</strong>${
+          meta.leafType ? ` (${escapeHtml(String(meta.leafType))})` : ""
+        } → <strong>${escapeHtml(String(meta.resolvedVia.code || meta.resolvedVia.label || ""))}</strong>${
+          meta.resolvedVia.type_label
+            ? ` (${escapeHtml(String(meta.resolvedVia.type_label))})`
+            : ""
+        }</p>`
+      : meta.leafCode
+      ? `<p class="mock-hint oper-detail-network__via">${escapeHtml(
+          uiText("UI_OP_DETAIL_NETWORK_FOCUS_ASSET", "Activo da ordem")
+        )}: <strong>${escapeHtml(String(meta.leafCode))}</strong></p>`
+      : "";
+
+  const hop = (n, role) => {
+    const op = deriveClientNodeOperationalState(n);
+    const roleCls =
+      role === "focus"
+        ? "unifilar-hop--focus"
+        : role === "up"
+        ? "unifilar-hop--up"
+        : role === "down"
+        ? "unifilar-hop--down"
+        : role === "tie"
+        ? "unifilar-hop--tie"
+        : "";
+    const state =
+      op.has_hold_tag
+        ? "LOTO"
+        : op.is_abnormal_state
+        ? "Anóm."
+        : op.is_tie_switch
+        ? "NA"
+        : op.is_fully_open
+        ? "Aberto"
+        : "NF";
+    const tracks = renderAbcdFlowTracksHtml(op, viewDomain, Boolean(op.is_fully_open));
+    return `<button type="button" class="unifilar-hop ${roleCls}" data-circuit-node-id="${n.id}" title="${escapeHtml(
+      String(n.equipment_location_desc || n.label || "")
+    )}">
+      <span class="unifilar-hop__role">${escapeHtml(
+        role === "focus" ? "Foco" : role === "up" ? "↑ mont." : role === "down" ? "↓ jus." : "NA"
+      )}</span>
+      <span class="unifilar-hop__label">${escapeHtml(String(n.label || "").slice(0, 22))}</span>
+      <span class="unifilar-hop__state">${escapeHtml(state)}</span>
+      ${tracks}
+    </button>`;
+  };
+
+  // Caminho-chave: fonte → montante → foco → jusante (máx. 2), sem trechos intermédios
+  const pathToFocus = selectKeyNodesForClearFlow([...topo.upstreamNodes].reverse());
+  const downLimited = selectKeyNodesForClearFlow(topo.downstreamNodes).slice(0, 2);
+  const hops = [];
+  pathToFocus.forEach((n) => hops.push(hop(n, "up")));
+  hops.push(hop(focus, "focus"));
+  downLimited.forEach((n) => hops.push(hop(n, "down")));
+
+  const flowConn =
+    '<span class="unifilar-ladder__conn unifilar-ladder__conn--flow" aria-hidden="true">↓</span>';
+
+  const tieStrip =
+    topo.tieNodes.length > 0
+      ? `<div class="unifilar-ladder__ties"><span class="mock-hint">Socorro NA:</span> ${topo.tieNodes
+          .slice(0, 3)
+          .map((n) => hop(n, "tie"))
+          .join("")}</div>`
+      : "";
+
+  // Grafo SVG + grelha: fechados por defeito (não expandir de nascença)
+  const advanced = buildCircuitAndGraphDetailSectionHtml(detail, selectedNode, {
+    includeSvg: true,
+    includeGrid: false,
+    includeTree: false,
+  });
+
+  return `<section class="oper-detail-network" aria-label="Contexto de rede">
+    <div class="oper-detail-network__head">
+      <h4 class="oper-detail-heading" style="margin:0;">${escapeHtml(
+        uiText("UI_OP_DETAIL_NETWORK_CONTEXT", "Contexto de rede (unifilar)")
+      )}</h4>
+      <button type="button" class="mock-btn-ir oper-detail-open-esq">${escapeHtml(
+        uiText("UI_OP_OPEN_UNIFILAR", "Ver no Unifilar")
+      )}</button>
+    </div>
+    ${ancestorBanner}
+    <p class="mock-hint" style="margin:4px 0 6px;">${escapeHtml(
+      uiText(
+        "UI_OP_DETAIL_NETWORK_HINT",
+        "Fluxo ↓ Fonte → Montante → Foco → Jusante."
+      )
+    )} · ${escapeHtml(abcdLabel)}</p>
+    <div class="unifilar-ladder unifilar-ladder--flow" role="list">${hops.join(flowConn)}</div>
+    ${tieStrip}
+    <details class="oper-detail-network__advanced">
+      <summary>${escapeHtml(
+        uiText(
+          "UI_OP_DETAIL_NETWORK_ADVANCED",
+          "Grafo da rede (montante / jusante / NA) — expandir"
+        )
+      )}</summary>
+      <div class="oper-detail-network__advanced-body">${advanced}</div>
+    </details>
+  </section>`;
+}
+
+/**
+ * Monta a seção Grafo + Trecho (Montante/Jusante) + Chaves NA + Árvore.
+ * Usado no CCC/ESQ; no detalhe OMS preferir `buildOrderNetworkContextHtml` (compacto).
+ * @param {object} detail
+ * @param {object | null} selectedNode
+ * @param {{ includeSvg?: boolean, includeGrid?: boolean, includeTree?: boolean }} [opts]
+ */
+function buildCircuitAndGraphDetailSectionHtml(detail, selectedNode, opts) {
+  if (!detail || !Array.isArray(detail.nodes) || !detail.nodes.length) return "";
+  const options = {
+    includeSvg: true,
+    includeGrid: true,
+    includeTree: true,
+    ...(opts || {}),
+  };
   const targetId = selectedNode ? Number(selectedNode.id) : esqSelectedNodeId;
   const topo = computeCircuitSegmentUpstreamDownstream(detail, targetId);
   const focus = topo.focusNode;
@@ -4947,28 +6365,31 @@ function buildCircuitAndGraphDetailSectionHtml(detail, selectedNode) {
 
   const focusHtml = focus ? renderSegItem(focus, "circuit-seg-item--active") : "";
 
-  return `
-    ${renderPrimaryNetworkSvgGraph(detail, topo)}
+  const parts = [];
+  if (options.includeSvg) parts.push(renderPrimaryNetworkSvgGraph(detail, topo));
+  if (options.includeGrid) {
+    parts.push(`
     <div class="circuit-segment-grid">
       <div class="circuit-seg-col circuit-seg-col--upstream">
-        <div class="circuit-seg-title">🔼 A Montante no Trecho (Pais até a Fonte)</div>
+        <div class="circuit-seg-title">A Montante (até a Fonte)</div>
         ${upstreamHtml}
       </div>
       <div class="circuit-seg-col circuit-seg-col--focus">
-        <div class="circuit-seg-title">🎯 Equipamento Selecionado no Trecho</div>
+        <div class="circuit-seg-title">Equipamento em foco</div>
         ${focusHtml}
       </div>
       <div class="circuit-seg-col circuit-seg-col--downstream">
-        <div class="circuit-seg-title">🔽 A Jusante no Trecho (Filhos Alimentados)</div>
+        <div class="circuit-seg-title">A Jusante</div>
         ${downstreamHtml}
       </div>
       <div class="circuit-seg-col circuit-seg-col--tie">
-        <div class="circuit-seg-title">🔄 Chaves NA de Fronteira / Socorro</div>
+        <div class="circuit-seg-title">Chaves NA / Socorro</div>
         ${tieHtml}
       </div>
-    </div>
-    ${renderCircuitFullTreeHtml(topo)}
-  `;
+    </div>`);
+  }
+  if (options.includeTree) parts.push(renderCircuitFullTreeHtml(topo));
+  return parts.join("");
 }
 
 function bindOperDetailCircuitGraphEvents(container) {
@@ -5007,8 +6428,31 @@ function renderOperDetailCircuitAndGraph(detail, selectedNode) {
   setOperDetailHeadTitle(
     `Circuito & Grafo da Rede Primária — ${detail.view?.name || "Circuito"}${focusName}`
   );
-  body.innerHTML = buildCircuitAndGraphDetailSectionHtml(detail, selectedNode);
+  // Grelha montante/jusante primeiro; grafo SVG fechado (não expandir de nascença)
+  const grid = buildCircuitAndGraphDetailSectionHtml(detail, selectedNode, {
+    includeSvg: false,
+    includeGrid: true,
+    includeTree: false,
+  });
+  const svgOnly = buildCircuitAndGraphDetailSectionHtml(detail, selectedNode, {
+    includeSvg: true,
+    includeGrid: false,
+    includeTree: false,
+  });
+  body.innerHTML = `${grid}
+    <details class="oper-detail-network__advanced">
+      <summary>${escapeHtml(
+        uiText(
+          "UI_OP_DETAIL_NETWORK_ADVANCED",
+          "Grafo da rede (montante / jusante / NA) — expandir"
+        )
+      )}</summary>
+      <div class="oper-detail-network__advanced-body">${svgOnly}</div>
+    </details>`;
   bindOperDetailCircuitGraphEvents(body);
+  body.querySelector(".oper-detail-network__advanced")?.addEventListener("toggle", (ev) => {
+    if (ev.currentTarget.open) bindPrimaryGraphToolbar(body);
+  });
 }
 
 /**
@@ -5018,6 +6462,7 @@ function renderOperDetailCircuitAndGraph(detail, selectedNode) {
 function renderSchematicCircuitOnMap(detail, selectedNode) {
   if (!schematicCircuitMapGroup) return;
   schematicCircuitMapGroup.clearLayers();
+  ensureMapLayerGroup(schematicCircuitMapGroup, activeOperacaoTab === "esq");
   if (!detail || !Array.isArray(detail.nodes)) return;
   const nodes = detail.nodes;
   const edges = detail.edges || [];
@@ -5089,15 +6534,34 @@ function renderSchematicCircuitOnMap(detail, selectedNode) {
  * Abre a guia ESQ, seleciona a vista que contém o equipamento e destaca o nó no diagrama.
  */
 async function focusEquipmentInSchematicPanel(equipmentId, equipmentCode) {
-  const esqTab = document.querySelector(".operacao-tab[data-tab='esq']");
-  if (esqTab) esqTab.click();
+  if (!appContainer.classList.contains("has-left-panel")) toggleLeftPanel();
+  activateOperacaoTab("esq");
   await loadSchematicViewList();
   const sel = document.getElementById("esq-view-select");
   if (!sel) return;
-  const treeView = schematicViewList.find((v) => v.code === "demo_tree_se") || schematicViewList[0];
+  let treeView = null;
+  if (equipmentCode || equipmentId) {
+    try {
+      const q = equipmentCode
+        ? `code=${encodeURIComponent(equipmentCode)}`
+        : `equipment_id=${encodeURIComponent(equipmentId)}`;
+      const br = await fetch(`/api/schematic/views/by-equipment?${q}`, {
+        headers: buildSessionHeaders(),
+      });
+      if (br.ok) {
+        const resolved = await br.json();
+        if (resolved.matched && resolved.views && resolved.views.length) {
+          treeView = pickBestViewForEquipment(resolved.views, equipmentCode);
+        }
+      }
+    } catch (e) {
+      console.error("focusEquipmentInSchematicPanel resolve", e);
+    }
+  }
+  if (!treeView) treeView = pickPreferredSchematicView(schematicViewList);
   if (treeView) {
     sel.value = String(treeView.id);
-    setEsqDisplayMode("branches");
+    setEsqDisplayMode("ladder");
     await loadSchematicViewDetail(Number(treeView.id));
     if (esqLastDetail && Array.isArray(esqLastDetail.nodes)) {
       const match =
@@ -5112,7 +6576,7 @@ async function focusEquipmentInSchematicPanel(equipmentId, equipmentCode) {
         esqSelectedNodeId = Number(match.id);
         renderSchematicDetail(esqLastDetail);
         renderEsqNodeInspector(match);
-        setStatus(`Ativo ${match.label} focado no Diagrama Unifilar / Galhos.`);
+        setStatus(`Ativo ${match.label} focado no Unifilar.`);
       }
     }
   }
@@ -5461,31 +6925,71 @@ async function loadMwmTeamRoutesSummary() {
   }
 }
 
-async function loadTeamsFromApi() {
-  const tbody = document.getElementById("teams-tbody");
-  if (!tbody) return;
-  setTeamsStatusMessage(i18nCache.UI_OP_STATUS_LOADING_TEAMS || "Carregando equipes…", false);
-  void loadMwmTeamRoutesSummary();
-  try {
-    const res = await fetch("/api/teams", {
-      headers: buildSessionHeaders(),
-    });
-    if (isForbiddenResponse(res)) throw new Error("forbidden_mwm");
-    if (!res.ok) throw new Error("bad response");
-    const rows = await res.json();
-    tbody.innerHTML = "";
-    rows.forEach((r) => {
-      const tr = document.createElement("tr");
-      const lat = r.lat != null ? parseFloat(r.lat) : NaN;
-      const lng = r.lng != null ? parseFloat(r.lng) : NaN;
-      const hasPos = !Number.isNaN(lat) && !Number.isNaN(lng);
-      const statusSpan = document.createElement("span");
-      statusSpan.className = teamStatusBadgeClass(r.status);
-      statusSpan.textContent = teamStatusLabel(r.status);
-      const mapBtn = hasPos
-        ? `<button type="button" class="mock-btn-ir" data-i18n="UI_OP_GO_MAP" data-lat="${lat}" data-lng="${lng}">${i18nCache.UI_OP_GO_MAP || "Ir para"}</button>`
-        : `<span class="mock-hint">—</span>`;
-      tr.innerHTML = `
+function readMwmFilterState() {
+  return {
+    orgs: readMultiSelectValues("mwm-filter-org"),
+    types: readMultiSelectValues("mwm-filter-type"),
+    statuses: readMultiSelectValues("mwm-filter-status"),
+    zones: readMultiSelectValues("mwm-filter-zone"),
+    skills: readMultiSelectValues("mwm-filter-skill"),
+  };
+}
+
+function teamPassesMwmFilters(r, f) {
+  if (!f) return true;
+  if (!multiSelectAllows(f.orgs, r.owner_org)) return false;
+  if (!multiSelectAllows(f.types, r.team_type)) return false;
+  if (!multiSelectAllows(f.statuses, r.status)) return false;
+  if (!multiSelectAllows(f.zones, r.zone)) return false;
+  if (!multiSelectAllows(f.skills, r.skill)) return false;
+  return true;
+}
+
+function populateMwmFilterOptions(rows) {
+  buildMultiSelect(
+    "mwm-filter-org",
+    uniqSorted(rows, "owner_org"),
+    null,
+    refreshMwmGridFromFilters
+  );
+  buildMultiSelect(
+    "mwm-filter-type",
+    uniqSorted(rows, "team_type"),
+    null,
+    refreshMwmGridFromFilters
+  );
+  buildMultiSelect(
+    "mwm-filter-status",
+    uniqSorted(rows, "status"),
+    (v) => teamStatusLabel(v),
+    refreshMwmGridFromFilters
+  );
+  buildMultiSelect(
+    "mwm-filter-zone",
+    uniqSorted(rows, "zone"),
+    null,
+    refreshMwmGridFromFilters
+  );
+  buildMultiSelect(
+    "mwm-filter-skill",
+    uniqSorted(rows, "skill"),
+    null,
+    refreshMwmGridFromFilters
+  );
+}
+
+function buildTeamTableRow(r) {
+  const tr = document.createElement("tr");
+  const lat = r.lat != null ? parseFloat(r.lat) : NaN;
+  const lng = r.lng != null ? parseFloat(r.lng) : NaN;
+  const hasPos = !Number.isNaN(lat) && !Number.isNaN(lng);
+  const statusSpan = document.createElement("span");
+  statusSpan.className = teamStatusBadgeClass(r.status);
+  statusSpan.textContent = teamStatusLabel(r.status);
+  const mapBtn = hasPos
+    ? `<button type="button" class="mock-btn-ir" data-i18n="UI_OP_GO_MAP" data-lat="${lat}" data-lng="${lng}">${i18nCache.UI_OP_GO_MAP || "Ir para"}</button>`
+    : `<span class="mock-hint">—</span>`;
+  tr.innerHTML = `
         <td>${escapeHtml(r.team_code)}</td>
         <td>${escapeHtml(r.leader_name || "—")}</td>
         <td>${escapeHtml(r.skill || "—")}</td>
@@ -5498,28 +7002,69 @@ async function loadTeamsFromApi() {
         <td></td>
         <td>${mapBtn}</td>
       `;
-      tr.querySelector("td:nth-child(10)").appendChild(statusSpan);
-      tr.classList.add("team-row-api");
-      tr.dataset.teamId = r.id != null ? String(r.id) : "";
-      tr.dataset.teamCode = r.team_code ?? "";
-      tr.dataset.leaderName = r.leader_name ?? "";
-      tr.dataset.skill = r.skill ?? "";
-      tr.dataset.teamType = r.team_type ?? "";
-      tr.dataset.ownerOrg = r.owner_org ?? "";
-      tr.dataset.zone = r.zone ?? "";
-      tr.dataset.memberCount =
-        r.member_count != null && r.member_count !== "" ? String(r.member_count) : "";
-      tr.dataset.status = r.status ?? "";
-      tr.dataset.lat = hasPos ? String(lat) : "";
-      tr.dataset.lng = hasPos ? String(lng) : "";
-      tr.setAttribute("role", "button");
-      tr.tabIndex = 0;
-      tbody.appendChild(tr);
+  tr.querySelector("td:nth-child(10)").appendChild(statusSpan);
+  tr.classList.add("team-row-api");
+  tr.dataset.teamId = r.id != null ? String(r.id) : "";
+  tr.dataset.teamCode = r.team_code ?? "";
+  tr.dataset.leaderName = r.leader_name ?? "";
+  tr.dataset.skill = r.skill ?? "";
+  tr.dataset.teamType = r.team_type ?? "";
+  tr.dataset.ownerOrg = r.owner_org ?? "";
+  tr.dataset.zone = r.zone ?? "";
+  tr.dataset.memberCount =
+    r.member_count != null && r.member_count !== "" ? String(r.member_count) : "";
+  tr.dataset.status = r.status ?? "";
+  tr.dataset.lat = hasPos ? String(lat) : "";
+  tr.dataset.lng = hasPos ? String(lng) : "";
+  tr.setAttribute("role", "button");
+  tr.tabIndex = 0;
+  return tr;
+}
+
+function refreshMwmGridFromFilters() {
+  const tbody = document.getElementById("teams-tbody");
+  if (!tbody) return;
+  const f = readMwmFilterState();
+  const filtered = teamsListCache.filter((r) => teamPassesMwmFilters(r, f));
+  tbody.innerHTML = "";
+  filtered.forEach((r) => tbody.appendChild(buildTeamTableRow(r)));
+  const total = teamsListCache.length;
+  const n = filtered.length;
+  if (total && n < total) {
+    setTeamsStatusMessage(
+      uiText("UI_OP_FILTER_COUNT_TEAMS", "{n} de {total} equipas")
+        .replace("{n}", String(n))
+        .replace("{total}", String(total)),
+      false
+    );
+  } else {
+    setTeamsStatusMessage(
+      total ? "" : i18nCache.UI_OP_NO_TEAMS || "Sem equipes registradas.",
+      false
+    );
+  }
+  const lang = document.getElementById("select-language")?.value || "pt";
+  loadTranslations(lang);
+}
+
+async function loadTeamsFromApi() {
+  const tbody = document.getElementById("teams-tbody");
+  if (!tbody) return;
+  setTeamsStatusMessage(i18nCache.UI_OP_STATUS_LOADING_TEAMS || "Carregando equipes…", false);
+  void loadMwmTeamRoutesSummary();
+  try {
+    const res = await fetch("/api/teams", {
+      headers: buildSessionHeaders(),
     });
-    setTeamsStatusMessage(rows.length ? "" : i18nCache.UI_OP_NO_TEAMS || "Sem equipes registradas.", false);
-    const lang = document.getElementById("select-language")?.value || "pt";
-    loadTranslations(lang);
+    if (isForbiddenResponse(res)) throw new Error("forbidden_mwm");
+    if (!res.ok) throw new Error("bad response");
+    const rows = await res.json();
+    teamsListCache = rows;
+    populateMwmFilterOptions(rows);
+    syncOperacaoChromeVisibility();
+    refreshMwmGridFromFilters();
   } catch (e) {
+    teamsListCache = [];
     setTeamsStatusMessage(
       e && e.message === "forbidden_mwm"
         ? "Sem privilégio para MWM (module.mwm)."
@@ -6065,7 +7610,9 @@ function teamRowToDetailObject(tr) {
       e.stopPropagation();
       const lat = parseFloat(woMapBtn.getAttribute("data-lat") || "");
       const lng = parseFloat(woMapBtn.getAttribute("data-lng") || "");
-      focusOperationalMapOnWorkOrder(lat, lng);
+      const row = woMapBtn.closest(".order-row-api");
+      const oid = row?.getAttribute("data-order-id");
+      selectWorkOrderFocus(oid, lat, lng, { focusMap: true });
       return;
     }
 
@@ -6116,6 +7663,11 @@ function teamRowToDetailObject(tr) {
     if (row && !e.target.closest("button")) {
       const id = row.getAttribute("data-order-id");
       const full = id ? workOrderRowsById.get(String(id)) : null;
+      if (id) {
+        selectedWorkOrderId = String(id);
+        highlightOmsOrderRow(id);
+        rebuildWorkOrderMarkers(getOmsSortedRows());
+      }
       if (full) renderOperDetailWorkOrder(full);
     }
   });
@@ -6125,6 +7677,9 @@ function teamRowToDetailObject(tr) {
     if (!row || e.target.closest("button")) return;
     const id = row.getAttribute("data-order-id");
     if (!id) return;
+    selectedWorkOrderId = String(id);
+    highlightOmsOrderRow(id);
+    rebuildWorkOrderMarkers(getOmsSortedRows());
     const full = workOrderRowsById.get(String(id));
     if (full) renderOperDetailWorkOrder(full);
     openOrderSheetModal(id);
@@ -6879,9 +8434,202 @@ document.getElementById("municipios_sp").addEventListener("change", (event) => {
 });
 
 document.getElementById("network_span_layer").addEventListener("change", (event) => {
-  if (event.target.checked) networkSpanLayer.addTo(map);
-  else map.removeLayer(networkSpanLayer);
+  if (event.target.checked) {
+    applyNetworkDomainWmsFilter(readNetworkDomainFilter());
+    networkSpanLayer.addTo(map);
+  } else map.removeLayer(networkSpanLayer);
 });
+
+const NETWORK_DOMAIN_STORAGE_KEY = "tabgis_network_domain_filter";
+
+/** @returns {'all' | 'electric' | 'water' | 'gas' | 'telecom'} */
+function readNetworkDomainFilter() {
+  const v = (localStorage.getItem(NETWORK_DOMAIN_STORAGE_KEY) || "all").toLowerCase();
+  if (v === "electric" || v === "water" || v === "gas" || v === "telecom" || v === "all") return v;
+  return "all";
+}
+
+function writeNetworkDomainFilter(v) {
+  localStorage.setItem(NETWORK_DOMAIN_STORAGE_KEY, v);
+}
+
+/**
+ * Aplica CQL_FILTER WMS por utility_domain (GeoServer).
+ * @param {string} domain
+ */
+function applyNetworkDomainWmsFilter(domain) {
+  const d = String(domain || "all").toLowerCase();
+  if (d === "all" || !d) {
+    if (networkSpanLayer.wmsParams) delete networkSpanLayer.wmsParams.cql_filter;
+    networkSpanLayer.setParams({}, false);
+  } else {
+    networkSpanLayer.setParams({ cql_filter: `utility_domain='${d}'` }, false);
+  }
+  if (map.hasLayer(networkSpanLayer)) networkSpanLayer.redraw();
+}
+
+/** Liga vias + segmentos de rede e aplica o filtro de domínio activo. */
+function enableNetworkDomainMapView() {
+  const cbNet = document.getElementById("network_span_layer");
+  const cbVias = document.getElementById("vias_alvo_sp");
+  if (cbNet instanceof HTMLInputElement) cbNet.checked = true;
+  if (cbVias instanceof HTMLInputElement) cbVias.checked = true;
+  applyNetworkDomainWmsFilter(readNetworkDomainFilter());
+  if (!map.hasLayer(networkSpanLayer)) networkSpanLayer.addTo(map);
+  if (!map.hasLayer(viasAlvoLayer)) viasAlvoLayer.addTo(map);
+  const z = map.getZoom();
+  if (z < 13) map.setZoom(13);
+}
+
+function setTopologyPanelStatus(msg, isError) {
+  const el = document.getElementById("topology-panel-status");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.hidden = !msg;
+  el.style.color = isError ? "var(--danger, #f87171)" : "";
+}
+
+function syncNetworkDomainSelects(domain) {
+  const d = domain || readNetworkDomainFilter();
+  ["network-domain-filter", "topology-domain-filter"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el instanceof HTMLSelectElement) el.value = d;
+  });
+}
+
+/**
+ * Painel do domínio Rede & Topologia: meta PostGIS + lista de segmentos.
+ */
+async function loadTopologyDomainPanel() {
+  const tbody = document.getElementById("topology-spans-tbody");
+  const metaRoot = document.getElementById("topology-meta-root");
+  if (!tbody) return;
+  setTopologyPanelStatus(uiText("UI_OP_TOP_LOADING", "A carregar malha e topologia…"), false);
+  syncNetworkDomainSelects(readNetworkDomainFilter());
+  enableNetworkDomainMapView();
+  const domain = readNetworkDomainFilter();
+  const q =
+    domain && domain !== "all"
+      ? `?utility_domain=${encodeURIComponent(domain)}&limit=500`
+      : "?limit=500";
+  try {
+    const [metaRes, spansRes] = await Promise.all([
+      fetch("/api/topology/meta", { headers: buildSessionHeaders() }),
+      fetch(`/api/topology/spans${q}`, { headers: buildSessionHeaders() }),
+    ]);
+    if (isForbiddenResponse(metaRes) || isForbiddenResponse(spansRes)) {
+      setTopologyPanelStatus("Sem privilégio para topologia (module.oms).", true);
+      return;
+    }
+    if (!spansRes.ok) throw new Error("spans");
+    const spans = await spansRes.json();
+    let metaHtml = "";
+    if (metaRes.ok) {
+      const meta = await metaRes.json();
+      if (meta && meta.installed) {
+        const prim = meta.primitives || {};
+        const topoName =
+          (meta.topology && meta.topology.name) || meta.name || "tabgis_utilities_topo";
+        metaHtml = escapeHtml(
+          uiText(
+            "UI_OP_TOP_META",
+            "Topologia {name}: {edges} arestas · {nodes} nós · {faces} faces"
+          )
+            .replace("{name}", String(topoName))
+            .replace("{edges}", String(prim.edges ?? "—"))
+            .replace("{nodes}", String(prim.nodes ?? "—"))
+            .replace("{faces}", String(prim.faces ?? "—"))
+        );
+      } else {
+        metaHtml = escapeHtml(
+          uiText("UI_OP_TOP_META_MISSING", "Topologia nativa não instalada ou indisponível.")
+        );
+      }
+    }
+    if (metaRoot) metaRoot.innerHTML = metaHtml;
+    tbody.innerHTML = "";
+    spans.forEach((s) => {
+      const tr = document.createElement("tr");
+      const len = s.length_m_approx != null ? String(s.length_m_approx) : "—";
+      const topo = s.has_topo_geom ? "●" : "○";
+      tr.innerHTML = `
+        <td>${escapeHtml(String(s.code || ""))}</td>
+        <td>${escapeHtml(String(s.utility_domain || "—"))}</td>
+        <td>${escapeHtml(len)}</td>
+        <td title="TopoGeometry">${topo}</td>
+        <td><button type="button" class="mock-btn-ir topology-span-focus" data-id="${escapeHtml(
+          String(s.id)
+        )}">${escapeHtml(uiText("UI_OP_GO_MAP", "Ir para"))}</button></td>`;
+      tbody.appendChild(tr);
+    });
+    tbody.querySelectorAll(".topology-span-focus").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const row = spans.find((x) => String(x.id) === String(id));
+        focusNetworkSpanOnMap(row);
+      });
+    });
+    setTopologyPanelStatus(
+      spans.length
+        ? `${spans.length} ${uiText("UI_OP_TOP_SPANS_COUNT", "segmentos")}`
+        : uiText("UI_OP_TOP_SPANS_EMPTY", "Sem segmentos para este domínio."),
+      false
+    );
+  } catch (e) {
+    console.error("loadTopologyDomainPanel", e);
+    setTopologyPanelStatus(
+      "Falha ao carregar Rede & Topologia. Verifique a API /api/topology/* (ver docs/mds/TOPOLOGY_NATIVE_POSTGIS.md).",
+      true
+    );
+  }
+}
+
+/**
+ * @param {object | null | undefined} span
+ */
+function focusNetworkSpanOnMap(span) {
+  if (!span || !span.span_geojson) return;
+  try {
+    const gj = L.geoJSON(span.span_geojson);
+    const b = gj.getBounds();
+    if (b.isValid()) {
+      enableNetworkDomainMapView();
+      map.fitBounds(b.pad(0.15), { maxZoom: 16 });
+    }
+  } catch (e) {
+    console.error("focusNetworkSpanOnMap", e);
+  }
+}
+
+(function initNetworkDomainFilters() {
+  const initial = readNetworkDomainFilter();
+  syncNetworkDomainSelects(initial);
+  applyNetworkDomainWmsFilter(initial);
+  const onChange = (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLSelectElement)) return;
+    writeNetworkDomainFilter(t.value);
+    syncNetworkDomainSelects(t.value);
+    applyNetworkDomainWmsFilter(t.value);
+    if (activeOperacaoTab === "top") void loadTopologyDomainPanel();
+  };
+  document.getElementById("network-domain-filter")?.addEventListener("change", onChange);
+  document.getElementById("topology-domain-filter")?.addEventListener("change", onChange);
+  document.getElementById("topology-refresh-btn")?.addEventListener("click", () => {
+    void loadTopologyDomainPanel();
+  });
+  document.getElementById("topology-focus-map-btn")?.addEventListener("click", () => {
+    enableNetworkDomainMapView();
+    // Enquadra SP centro (malha demo)
+    map.fitBounds(
+      [
+        [-23.575, -46.665],
+        [-23.538, -46.625],
+      ],
+      { maxZoom: 14 }
+    );
+  });
+})();
 
 // ── Desenho interactivo de segmentos da rede (POST /api/topology/spans) ────
 

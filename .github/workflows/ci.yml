@@ -18,3 +18,62 @@ jobs:
         with:
           node-version: "20"
       - run: npm test
+
+  sld-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start TabGis stack (infra compose)
+        working-directory: infra
+        run: |
+          docker compose up -d --build db api web
+          # Aguardar API atrás do nginx
+          for i in $(seq 1 60); do
+            if curl -sf "http://127.0.0.1:8088/api/schematic/views" >/dev/null; then
+              echo "stack ready"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "timeout waiting for stack" >&2
+          docker compose ps
+          docker compose logs api --tail=80
+          exit 1
+
+      - name: Apply idempotent SLD SQL (VIP / bay / i18n)
+        working-directory: infra
+        run: |
+          for f in sql/43_consumer_critical_vip.sql sql/44_sld_vip_tip_i18n.sql \
+                   sql/45_vip_canonical_names.sql sql/46_sld_bay_cell_i18n.sql \
+                   sql/47_bay_feeder_voltage_kv.sql sql/48_sld_multiutility_kind_i18n.sql \
+                   sql/49_sld_dedicated_source_glyphs_i18n.sql; do
+            if [ -f "$f" ]; then
+              docker compose exec -T db psql -U tabgis_admin -d tabgis_db -f - < "$f" || true
+            fi
+          done
+
+      - name: Playwright SLD specs
+        working-directory: e2e
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8088
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test specs/sld_energy_dense.spec.ts specs/sld_domain_smoke.spec.ts specs/sld_golden_rule.spec.ts --reporter=list
+
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-sld
+          path: |
+            e2e/test-results/
+            e2e/playwright-report/
+          if-no-files-found: ignore
+
+      - name: Tear down stack
+        if: always()
+        working-directory: infra
+        run: docker compose down || true

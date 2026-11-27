@@ -861,6 +861,36 @@ BEGIN
     ('UI_OP_DETAIL_EMPTY', es_id, 'Seleccione un pedido, una fila de equipo o una entidad en el mapa.'),
     ('UI_OP_DETAIL_EMPTY', it_id, 'Selezionare un ordine, una riga squadra o una feature sulla mappa.'),
 
+    ('UI_OP_DETAIL_EMPTY_OMS', en_id, 'Select a work order in the OMS grid to see operational detail in this pane.'),
+    ('UI_OP_DETAIL_EMPTY_OMS', pt_id, 'Seleccione uma ordem na grelha OMS para ver o detalhe operacional neste painel.'),
+    ('UI_OP_DETAIL_EMPTY_OMS', es_id, 'Seleccione una orden en la cuadrícula OMS para ver el detalle en este panel.'),
+    ('UI_OP_DETAIL_EMPTY_OMS', it_id, 'Selezionare un ordine nella griglia OMS per vedere il dettaglio in questo pannello.'),
+
+    ('UI_OP_DETAIL_EMPTY_MWM', en_id, 'Select a crew in the MWM grid to see detail and routes in this pane.'),
+    ('UI_OP_DETAIL_EMPTY_MWM', pt_id, 'Seleccione uma equipa na grelha MWM para ver o detalhe e as rotas neste painel.'),
+    ('UI_OP_DETAIL_EMPTY_MWM', es_id, 'Seleccione un equipo en la cuadrícula MWM para ver el detalle y las rutas en este panel.'),
+    ('UI_OP_DETAIL_EMPTY_MWM', it_id, 'Selezionare una squadra nella griglia MWM per vedere dettaglio e percorsi in questo pannello.'),
+
+    ('UI_OP_DETAIL_EMPTY_AUD', en_id, 'The Audit tab lists the pre-delete archive and the event diary. The CCC detail pane stays free for map queries.'),
+    ('UI_OP_DETAIL_EMPTY_AUD', pt_id, 'A guia Auditoria lista o arquivo pré-delete e o diário de eventos. O detalhe CCC fica livre para consultas ao mapa.'),
+    ('UI_OP_DETAIL_EMPTY_AUD', es_id, 'La pestaña Auditoría lista el archivo previo a borrado y el diario de eventos. El detalle CCC queda libre para consultas al mapa.'),
+    ('UI_OP_DETAIL_EMPTY_AUD', it_id, 'La scheda Audit elenca l''archivio pre-delete e il diario eventi. Il dettaglio CCC resta libero per le query sulla mappa.'),
+
+    ('UI_OP_DETAIL_EMPTY_GENERIC', en_id, 'Content for this tab is in the left panel. Use the map or the active grid to inspect an object.'),
+    ('UI_OP_DETAIL_EMPTY_GENERIC', pt_id, 'Conteúdo desta guia no painel esquerdo. Use o mapa ou a grelha activa para inspeccionar um objecto.'),
+    ('UI_OP_DETAIL_EMPTY_GENERIC', es_id, 'El contenido de esta pestaña está en el panel izquierdo. Use el mapa o la cuadrícula activa para inspeccionar un objeto.'),
+    ('UI_OP_DETAIL_EMPTY_GENERIC', it_id, 'Il contenuto di questa scheda è nel pannello sinistro. Usare la mappa o la griglia attiva per ispezionare un oggetto.'),
+
+    ('UI_OP_BTN_SHOW_TEAMS', en_id, 'Show crews on route'),
+    ('UI_OP_BTN_SHOW_TEAMS', pt_id, 'Exibir equipes em rota'),
+    ('UI_OP_BTN_SHOW_TEAMS', es_id, 'Mostrar equipos en ruta'),
+    ('UI_OP_BTN_SHOW_TEAMS', it_id, 'Mostra squadre in percorso'),
+
+    ('UI_OP_BTN_HIDE_TEAMS_ROUTES', en_id, 'Hide crews on route'),
+    ('UI_OP_BTN_HIDE_TEAMS_ROUTES', pt_id, 'Ocultar equipes em rota'),
+    ('UI_OP_BTN_HIDE_TEAMS_ROUTES', es_id, 'Ocultar equipos en ruta'),
+    ('UI_OP_BTN_HIDE_TEAMS_ROUTES', it_id, 'Nascondi squadre in percorso'),
+
     ('UI_OP_DETAIL_MAP_QUERY', en_id, 'Map query (GetFeatureInfo)'),
     ('UI_OP_DETAIL_MAP_QUERY', pt_id, 'Consulta ao mapa (GetFeatureInfo)'),
     ('UI_OP_DETAIL_MAP_QUERY', es_id, 'Consulta al mapa (GetFeatureInfo)'),
@@ -1460,8 +1490,7 @@ BEGIN
     ('UI_OP_ESQ_TRACE_ROLE_BOTH', en_id, 'Origin = destination'),
     ('UI_OP_ESQ_TRACE_ROLE_BOTH', pt_id, 'Origem = destino'),
     ('UI_OP_ESQ_TRACE_ROLE_BOTH', es_id, 'Origen = destino'),
-    ('UI_OP_ESQ_TRACE_ROLE_BOTH', it_id, 'Origine = destinazione'),
-
+    ('UI_OP_ESQ_TRACE_ROLE_BOTH', it_id, 'Origine = destinazione')
 
     ON CONFLICT (object_id, language_id) DO UPDATE SET translated_text = EXCLUDED.translated_text;
 END $$;

@@ -41,6 +41,15 @@ services:
       DB_NAME: tabgis_db
       DB_USER: tabgis_admin
       DB_PASSWORD: password123
+    # Bind mounts: evita docker cp em cada alteração. Recreate do contentor
+    # exige permissão explícita (shared-env) — o ficheiro compose pode ser
+    # commitado sem aplicar.
+    # node --watch: reload leve ao gravar server.js/lib (sem docker cp).
+    # Aplicar: «autorizo recreate da API» + infra/scripts/reload-api-light.sh
+    command: ["node", "--watch", "server.js"]
+    volumes:
+      - ../backend/server.js:/usr/src/app/server.js:ro
+      - ../backend/lib:/usr/src/app/lib:ro
     depends_on:
       - db
     restart: unless-stopped

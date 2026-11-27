@@ -1,0 +1,57 @@
+-- TabGis — i18n simbologia IEC unifilar SLD (tipos de equipamento + tip Tipo)
+-- Idiomas: 1=en 2=pt 3=es 4=it. Idempotente.
+BEGIN;
+
+INSERT INTO config.translation (object_id, language_id, translated_text) VALUES
+  ('UI_PNG_TIP_KIND', 1, 'Type'),
+  ('UI_PNG_TIP_KIND', 2, 'Tipo'),
+  ('UI_PNG_TIP_KIND', 3, 'Tipo'),
+  ('UI_PNG_TIP_KIND', 4, 'Tipo'),
+  ('UI_PNG_KIND_SOURCE', 1, 'Substation / Source'),
+  ('UI_PNG_KIND_SOURCE', 2, 'Subestação / Fonte'),
+  ('UI_PNG_KIND_SOURCE', 3, 'Subestación / Fuente'),
+  ('UI_PNG_KIND_SOURCE', 4, 'Sottostazione / Fonte'),
+  ('UI_PNG_KIND_FEEDER', 1, 'Feeder / Bus'),
+  ('UI_PNG_KIND_FEEDER', 2, 'Alimentador / Barramento'),
+  ('UI_PNG_KIND_FEEDER', 3, 'Alimentador / Barra'),
+  ('UI_PNG_KIND_FEEDER', 4, 'Alimentatore / Sbarra'),
+  ('UI_PNG_KIND_BREAKER', 1, 'Circuit breaker'),
+  ('UI_PNG_KIND_BREAKER', 2, 'Disjuntor'),
+  ('UI_PNG_KIND_BREAKER', 3, 'Interruptor'),
+  ('UI_PNG_KIND_BREAKER', 4, 'Interruttore'),
+  ('UI_PNG_KIND_RECLOSER', 1, 'Recloser'),
+  ('UI_PNG_KIND_RECLOSER', 2, 'Religador'),
+  ('UI_PNG_KIND_RECLOSER', 3, 'Reconectador'),
+  ('UI_PNG_KIND_RECLOSER', 4, 'Richiuditore'),
+  ('UI_PNG_KIND_DISC', 1, 'Disconnector / Switch'),
+  ('UI_PNG_KIND_DISC', 2, 'Seccionador / Chave'),
+  ('UI_PNG_KIND_DISC', 3, 'Seccionador / Llave'),
+  ('UI_PNG_KIND_DISC', 4, 'Sezionatore / Interruttore'),
+  ('UI_PNG_KIND_FUSE', 1, 'Fuse'),
+  ('UI_PNG_KIND_FUSE', 2, 'Fusível'),
+  ('UI_PNG_KIND_FUSE', 3, 'Fusible'),
+  ('UI_PNG_KIND_FUSE', 4, 'Fusibile'),
+  ('UI_PNG_KIND_TRAFO', 1, 'Transformer'),
+  ('UI_PNG_KIND_TRAFO', 2, 'Transformador'),
+  ('UI_PNG_KIND_TRAFO', 3, 'Transformador'),
+  ('UI_PNG_KIND_TRAFO', 4, 'Trasformatore'),
+  ('UI_PNG_KIND_TIE', 1, 'NO · Tie switch'),
+  ('UI_PNG_KIND_TIE', 2, 'Chave NA · Socorro'),
+  ('UI_PNG_KIND_TIE', 3, 'Llave NA · Socorro'),
+  ('UI_PNG_KIND_TIE', 4, 'Interruttore NA · Soccorso'),
+  ('UI_PNG_KIND_LOAD', 1, 'Load / Customer'),
+  ('UI_PNG_KIND_LOAD', 2, 'Carga / Consumidor'),
+  ('UI_PNG_KIND_LOAD', 3, 'Carga / Consumidor'),
+  ('UI_PNG_KIND_LOAD', 4, 'Carico / Cliente'),
+  ('UI_PNG_KIND_DEVICE', 1, 'Equipment'),
+  ('UI_PNG_KIND_DEVICE', 2, 'Equipamento'),
+  ('UI_PNG_KIND_DEVICE', 3, 'Equipo'),
+  ('UI_PNG_KIND_DEVICE', 4, 'Apparecchiatura'),
+  ('UI_PNG_MODEL_HINT', 1, 'SLD · IEC symbols · hover for properties'),
+  ('UI_PNG_MODEL_HINT', 2, 'Unifilar SLD · símbolos IEC · hover = propriedades'),
+  ('UI_PNG_MODEL_HINT', 3, 'Unifilar SLD · símbolos IEC · hover = propiedades'),
+  ('UI_PNG_MODEL_HINT', 4, 'Unifilare SLD · simboli IEC · hover = proprietà')
+ON CONFLICT (object_id, language_id) DO UPDATE
+  SET translated_text = EXCLUDED.translated_text;
+
+COMMIT;

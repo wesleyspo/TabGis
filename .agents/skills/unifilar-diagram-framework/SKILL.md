@@ -11,6 +11,8 @@ description: >-
 
 Este skill orienta os especialistas **`carlos-web-diagramas`**, **`ana-funcional`** e **`helena-scada-gis`** na construção e evolução do entregável central do TabGis: **um motor/framework de diagramas de rede e unifilares didático e visual para seres humanos**.
 
+**QA por domínio (aceitação):** [domain-qa-testers](../domain-qa-testers/SKILL.md) — personas `qa-electric` / `qa-water` / `qa-gas` / `qa-telecom` sob **`tiago-tester`**. Para Energia SLD visual (leis L1–L10) usar também [energy-unifilar-sld-specialist](../energy-unifilar-sld-specialist/SKILL.md).
+
 ## 1. Princípios de Design Humano (Didática Operacional)
 
 Operadores de Centros de Operação (COI/COD) e equipes de campo sob pressão precisam compreender a topologia em **menos de 3 segundos**:
@@ -42,6 +44,14 @@ Operadores de Centros de Operação (COI/COD) e equipes de campo sob pressão pr
 3. **Motor de Trilha e Precedência (`backend/lib/trace/buildDependencyPath.js`):**
    - `GET /api/trace/path?from=&to=`: contrato determinístico com LCA (*Lowest Common Ancestor*), `keys`, `hops` (com `parent_id`, `child_id`, `precedence`, `role`) e `dependencies`.
 
-## 3. Referência Completa
+## 3. Especialista Energia (obrigatório para SLD MT/BT)
+
+Para **Energia Elétrica** (progressive disclosure, IEC glyphs, vistas densas `mv_dense_*`, `primary-network-graph`), usar **sempre** o skill dedicado:
+
+→ [`.agents/skills/energy-unifilar-sld-specialist/SKILL.md`](../energy-unifilar-sld-specialist/SKILL.md)
+
+Esse skill impõe leis L1–L10, testes `scripts/visual_qa_sld.mjs`, checklist visual e **recomendações de melhoria obrigatórias** no fecho de cada entrega.
+
+## 4. Referência Completa
 Consulte sempre [`docs/mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md`](../../../docs/mds/FRAMEWORK_DIAGRAMAS_UNIFILARES.md) antes de modificar o módulo ESQ, Trace ou `schematic.*`.
 

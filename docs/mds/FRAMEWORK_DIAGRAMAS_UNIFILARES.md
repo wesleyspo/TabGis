@@ -44,6 +44,8 @@ O operador nunca deve adivinhar se uma chave aberta é um problema ou uma condi�
 | **Anormalmente Aberto (Disparo / Manobra de Isolamento)** | `status_0 = 2` (disconnected) e `normal_status_0 = 1` | **Destaque Crítico Vermelho/Âmbar Pulsante** (`ABERTA FORA DO NORMAL`); trecho a jusante em cinza tracejado (desenergizado/sem fluxo). |
 | **Anormalmente Fechado (Paralelismo / Transferência de Carga Ativa)** | `status_0 = 1` (connected) e `normal_status_0 = 2` | **Destaque Roxo/Âmbar** (`NA FECHADA — TRANSFERÊNCIA ATIVA`), alertando que dois troncos estão interligados ou em manobra de socorro. |
 | **Desequilíbrio / Abertura Monofásica ou Bifásica** | `status_1, status_2, status_3` divergentes entre si | Badge explícito de fases no ativo: `[A:🟢 B:🔴 C:🟢]` (*Fase B aberta — fusível queimado*). |
+| **Canais A B C D (fluxo didático)** | `status_1..3` = A/B/C; `status_0` = canal D (pólo agregado / 4.ª tubulação / 4.º canal) | Unifilar claro (`selectKeyNodesForClearFlow`): seta ↓ de fluxo Fonte→Manobra→Carga; faixas ABCD entre nós-chave; trechos e alimentadores limpos omitidos. Em Água/Gás = tubulações; em Telecom = canais/fibras. |
+| **Grafo da Rede Primária** | `schematic.view_node/edge` + foco montante/jusante/NA | Módulo `frontend/modules/primary-network-graph/` — layout ortogonal por raias, arestas H–V–H, calha NA, faixas ABCD. Ver [`MODULE_PRIMARY_NETWORK_GRAPH.md`](./MODULE_PRIMARY_NETWORK_GRAPH.md). |
 | **Bloqueio de Segurança SCADA / Campo (`LOTO` / `Hold Tag`)** | `monitoring_status_id` ou `props.scada_tag` | Ícone de **Cadeado/Escudo de Bloqueio** sobre a chave ("IMPEDIDO DE MANOBRA — Equipe em Campo"). |
 
 ### 2.3. Lei 3 — Três Modos Complementares de Visualização na Aba ESQ

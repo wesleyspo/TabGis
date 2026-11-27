@@ -133,11 +133,28 @@ describe('computeDownstreamRollup (Etapa 1 - E1.3)', () => {
       [407, 1],
     ]);
 
-    const rollup = computeDownstreamRollup(equipmentRows, consumers, orders);
+    const critical = new Map([
+      [406, 1],
+      [407, 2],
+    ]);
+    const criticalSamples = new Map([
+      [406, ["Hospital Leste"]],
+      [407, ["Hospital Oeste", "UTI Oeste"]],
+    ]);
+    const rollup = computeDownstreamRollup(
+      equipmentRows,
+      consumers,
+      orders,
+      critical,
+      criticalSamples
+    );
 
     // SE (1) deve somar ramo Leste (5+12=17) + ramo Oeste (4+18=22) = 39 consumidores e 4 ordens
     assert.equal(rollup.get(1).total_consumers_downstream, 39);
     assert.equal(rollup.get(1).total_open_orders_downstream, 4);
+    assert.equal(rollup.get(1).total_critical_consumers_downstream, 3);
+    assert.deepEqual(rollup.get(1).critical_sample_names, ["Hospital Leste", "Hospital Oeste"]);
+    assert.deepEqual(rollup.get(406).critical_sample_names, ["Hospital Leste"]);
     assert.equal(rollup.get(1).is_deenergized_downstream, false);
 
     // RL Leste (10) soma TR Leste (12) e ignora a chave NA aberta (99) na contagem de equipamentos energizados

@@ -88,3 +88,4 @@ test('validateScadaTelemetryEvent valida payload DNP3/ICCP e rejeita status invÃ
   assert.equal(bad.ok, false);
   assert.equal(bad.status, 400);
 });
+

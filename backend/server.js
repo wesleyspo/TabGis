@@ -661,6 +661,37 @@ app.put('/api/security/groups/:id/privileges', async (req, res) => {
 });
 
 /** Ordens — operations.work_order + equipa, responsável e bloqueio (eventos excluídos da lista OMS) */
+/**
+ * Lista de chamadas/reclamações OMS (POC activa: operations.work_order_complaint).
+ * O schema canónico oms.call existe mas ainda sem massa operacional.
+ * GET /api/oms/calls
+ */
+app.get('/api/oms/calls', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
+  try {
+    const { rows } = await pool.query(
+      `SELECT c.id, c.work_order_id, c.complaint_ref, c.channel, c.caller_name, c.contact_phone,
+              c.status, c.summary, c.received_at,
+              wo.order_code, wo.focus_lat, wo.focus_lng, wo.organization_label, wo.municipality_name
+       FROM operations.work_order_complaint c
+       JOIN operations.work_order wo ON wo.id = c.work_order_id
+       WHERE COALESCE(wo.order_type, '') <> 'event'
+         AND COALESCE(wo.category, '') <> 'event'
+       ORDER BY c.received_at DESC NULLS LAST, c.id DESC
+       LIMIT 500`
+    );
+    res.json({
+      source: 'operations.work_order_complaint',
+      canonical_table: 'oms.call',
+      count: rows.length,
+      calls: rows,
+    });
+  } catch (error) {
+    console.error('GET /api/oms/calls', error);
+    res.status(500).json({ error: 'Failed to list OMS calls/complaints' });
+  }
+});
+
 app.get('/api/work-orders', async (req, res) => {
   if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
   try {
@@ -1887,6 +1918,18 @@ app.get('/api/topology/spans', async (req, res) => {
   if (!(await ensurePrivilege(req, res, 'module.oms'))) return;
   try {
     const limit = Math.min(parseInt(req.query.limit, 10) || 200, 500);
+    const domainRaw = String(req.query.utility_domain || req.query.domain || '')
+      .trim()
+      .toLowerCase();
+    const allowedDomains = new Set(['electric', 'water', 'gas', 'telecom']);
+    const domain = allowedDomains.has(domainRaw) ? domainRaw : null;
+    const params = [];
+    let where = '';
+    if (domain) {
+      params.push(domain);
+      where = `WHERE utility_domain = $${params.length}`;
+    }
+    params.push(limit);
     const { rows } = await pool.query(
       `SELECT id, code, description, utility_domain,
               equipment_from_id, equipment_to_id,
@@ -1895,9 +1938,10 @@ app.get('/api/topology/spans', async (req, res) => {
               round((ST_Length(span_geom::geography))::numeric, 2) AS length_m_approx,
               created_at
        FROM gis.network_span
-       ORDER BY id
-       LIMIT $1`,
-      [limit]
+       ${where}
+       ORDER BY utility_domain NULLS LAST, id
+       LIMIT $${params.length}`,
+      params
     );
     res.json(rows);
   } catch (error) {
@@ -2229,6 +2273,153 @@ app.get('/api/schematic/views', async (req, res) => {
 });
 
 /**
+ * Resolve vistas unifilares que contêm um equipamento (cadastro estável Ordem → Unifilar).
+ * GET /api/schematic/views/by-equipment?equipment_id= | ?code=
+ * Registar ANTES de /views/:id para não capturar "by-equipment" como id.
+ */
+app.get('/api/schematic/views/by-equipment', async (req, res) => {
+  if (!(await ensurePrivilege(req, res, 'module.esq'))) return;
+  const equipmentIdRaw = req.query.equipment_id;
+  const code = String(req.query.code || '').trim();
+  let equipmentId = equipmentIdRaw != null && String(equipmentIdRaw).trim() !== ''
+    ? Number(equipmentIdRaw)
+    : null;
+  if (equipmentId != null && (!Number.isInteger(equipmentId) || equipmentId < 1)) {
+    return res.status(400).json({ error: 'equipment_id must be a positive integer' });
+  }
+  if (equipmentId == null && !code) {
+    return res.status(400).json({ error: 'Provide equipment_id or code' });
+  }
+  try {
+    if (equipmentId == null && code) {
+      const { rows: eqRows } = await pool.query(
+        `SELECT id FROM gis.equipment WHERE location_desc = $1 LIMIT 1`,
+        [code]
+      );
+      if (!eqRows.length) {
+        return res.json({
+          ok: true,
+          matched: false,
+          match_mode: null,
+          equipment: null,
+          resolved_via: null,
+          views: [],
+          hint: 'No gis.equipment with this location_desc (business code).',
+        });
+      }
+      equipmentId = Number(eqRows[0].id);
+    }
+    const { rows: eqMeta } = await pool.query(
+      `SELECT e.id, e.location_desc AS code,
+              et.code AS type_code, COALESCE(et.label_pt, et.label_en) AS type_label,
+              e.utility_domain, e.parent_equipment_id
+       FROM gis.equipment e
+       LEFT JOIN ref.equipment_type et ON et.id = e.type_id
+       WHERE e.id = $1`,
+      [equipmentId]
+    );
+    // Cadeia leaf → … → fonte (inclui o próprio equipamento)
+    const { rows: chain } = await pool.query(
+      `WITH RECURSIVE chain AS (
+         SELECT e.id, e.parent_equipment_id, e.location_desc AS code,
+                et.code AS type_code, COALESCE(et.label_pt, et.label_en) AS type_label,
+                0 AS depth
+         FROM gis.equipment e
+         LEFT JOIN ref.equipment_type et ON et.id = e.type_id
+         WHERE e.id = $1
+         UNION ALL
+         SELECT p.id, p.parent_equipment_id, p.location_desc,
+                et.code, COALESCE(et.label_pt, et.label_en),
+                c.depth + 1
+         FROM gis.equipment p
+         INNER JOIN chain c ON p.id = c.parent_equipment_id
+         LEFT JOIN ref.equipment_type et ON et.id = p.type_id
+         WHERE c.depth < 16
+       )
+       SELECT id, parent_equipment_id, code, type_code, type_label, depth
+       FROM chain
+       ORDER BY depth ASC`,
+      [equipmentId]
+    );
+    const chainIds = chain.map((r) => Number(r.id));
+    const depthById = new Map(chain.map((r) => [Number(r.id), Number(r.depth)]));
+    const metaById = new Map(chain.map((r) => [Number(r.id), r]));
+    let views = [];
+    let matchMode = null;
+    let resolvedVia = null;
+    if (chainIds.length) {
+      const { rows: viewRows } = await pool.query(
+        `SELECT v.id, v.code, v.name, v.view_kind, v.description, v.metadata,
+                n.id AS matched_node_id, n.label AS matched_node_label,
+                n.equipment_id AS matched_equipment_id
+         FROM schematic.network_view v
+         INNER JOIN schematic.view_node n ON n.view_id = v.id
+         WHERE n.equipment_id = ANY($1::bigint[])`,
+        [chainIds]
+      );
+      // Por vista: nó cujo equipment está mais perto do activo da OS (menor depth)
+      const bestByView = new Map();
+      for (const row of viewRows) {
+        const eqId = Number(row.matched_equipment_id);
+        const depth = depthById.has(eqId) ? depthById.get(eqId) : 999;
+        const prev = bestByView.get(String(row.id));
+        if (!prev || depth < prev.ancestor_depth) {
+          const meta = metaById.get(eqId);
+          bestByView.set(String(row.id), {
+            ...row,
+            ancestor_depth: depth,
+            matched_equipment_code: meta ? meta.code : null,
+            matched_equipment_type: meta ? meta.type_label : null,
+          });
+        }
+      }
+      views = Array.from(bestByView.values()).sort(
+        (a, b) =>
+          Number(a.ancestor_depth) - Number(b.ancestor_depth) || Number(a.id) - Number(b.id)
+      );
+      if (views.length) {
+        const best = views[0];
+        const depth = Number(best.ancestor_depth) || 0;
+        matchMode = depth === 0 ? 'direct' : 'ancestor';
+        resolvedVia =
+          depth === 0
+            ? null
+            : {
+                equipment_id: best.matched_equipment_id,
+                code: best.matched_equipment_code,
+                type_label: best.matched_equipment_type,
+                depth,
+              };
+      }
+    }
+    res.json({
+      ok: true,
+      matched: views.length > 0,
+      match_mode: matchMode,
+      equipment: eqMeta[0] || { id: equipmentId },
+      resolved_via: resolvedVia,
+      ancestor_path: chain.map((r) => ({
+        id: r.id,
+        code: r.code,
+        type_code: r.type_code,
+        type_label: r.type_label,
+        depth: r.depth,
+      })),
+      views,
+      hint:
+        views.length > 0
+          ? matchMode === 'ancestor'
+            ? 'Matched via parent hierarchy (asset itself is not on schematic.view_node; nearest ancestor on a unifilar view is used).'
+            : null
+          : 'Equipment exists but is not linked to any schematic.view_node — register the asset on a unifilar view (cadastro).',
+    });
+  } catch (error) {
+    console.error('GET /api/schematic/views/by-equipment', error);
+    res.status(500).json({ error: 'Failed to resolve schematic views for equipment' });
+  }
+});
+
+/**
  * Auxiliar Etapa 1: carrega a árvore de equipamentos + contagens de consumidores e ordens abertas
  * para enriquecer schematic/hierarchy/trace com `operational_state` e `downstream_rollup`.
  */
@@ -2248,6 +2439,21 @@ async function loadEquipmentRollupContext() {
      WHERE equipment_id IS NOT NULL
      GROUP BY equipment_id`
   );
+  const { rows: critRows } = await pool.query(
+    `SELECT equipment_id,
+            COUNT(*)::int AS cnt,
+            array_remove(
+              array_agg(DISTINCT NULLIF(
+                TRIM(BOTH FROM concat_ws(' ', NULLIF(first_name, ''), NULLIF(last_name, ''))),
+                ''
+              )),
+              NULL
+            ) AS names
+     FROM gis.consumer
+     WHERE equipment_id IS NOT NULL
+       AND COALESCE(is_critical, false) = true
+     GROUP BY equipment_id`
+  );
   const { rows: ordRows } = await pool.query(
     `SELECT e.id AS equipment_id,
             COUNT(wo.id)::int AS cnt,
@@ -2262,6 +2468,13 @@ async function loadEquipmentRollupContext() {
      GROUP BY e.id`
   );
   const consMap = new Map(consRows.map((r) => [Number(r.equipment_id), Number(r.cnt)]));
+  const critMap = new Map((critRows || []).map((r) => [Number(r.equipment_id), Number(r.cnt)]));
+  const critSampleMap = new Map(
+    (critRows || []).map((r) => [
+      Number(r.equipment_id),
+      Array.isArray(r.names) ? r.names.filter(Boolean).slice(0, 3) : [],
+    ])
+  );
   const ordMap = new Map(ordRows.map((r) => [Number(r.equipment_id), Number(r.cnt)]));
   const ordMetaMap = new Map(
     ordRows.map((r) => [
@@ -2272,7 +2485,7 @@ async function loadEquipmentRollupContext() {
       },
     ])
   );
-  const rollupById = computeDownstreamRollup(eqRows, consMap, ordMap);
+  const rollupById = computeDownstreamRollup(eqRows, consMap, ordMap, critMap, critSampleMap);
   for (const [eqId, meta] of ordMetaMap.entries()) {
     const existing = rollupById.get(eqId);
     if (existing) {

@@ -249,3 +249,4 @@ module.exports = {
   normalizeExternalNetworkPayload,
   validateScadaTelemetryEvent,
 };
+

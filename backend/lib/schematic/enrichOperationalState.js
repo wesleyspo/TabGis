@@ -161,17 +161,35 @@ function classifyEquipmentOperationalState(eq) {
  * @param {Array<Record<string, unknown>>} equipmentRows
  * @param {Map<number, number>|Record<string, number>} [consumerCountsByEqId]
  * @param {Map<number, number>|Record<string, number>} [orderCountsByEqId]
+ * @param {Map<number, number>|Record<string, number>} [criticalCountsByEqId]
+ * @param {Map<number, string[]>|Record<string, string[]>} [criticalSamplesByEqId]
  * @returns {Map<number, Record<string, unknown>>}
  */
 function computeDownstreamRollup(
   equipmentRows,
   consumerCountsByEqId = new Map(),
-  orderCountsByEqId = new Map()
+  orderCountsByEqId = new Map(),
+  criticalCountsByEqId = new Map(),
+  criticalSamplesByEqId = new Map()
 ) {
   const getCount = (store, id) => {
     if (!store) return 0;
     if (store instanceof Map) return Number(store.get(id) || 0);
     return Number(store[id] || store[String(id)] || 0);
+  };
+  const getSamples = (store, id) => {
+    if (!store) return [];
+    const raw = store instanceof Map ? store.get(id) : store[id] || store[String(id)];
+    if (!Array.isArray(raw)) return [];
+    return raw.map((s) => String(s || "").trim()).filter(Boolean).slice(0, 3);
+  };
+  const mergeSamples = (base, extra, limit = 2) => {
+    const out = [...(base || [])];
+    for (const s of extra || []) {
+      if (out.length >= limit) break;
+      if (s && !out.includes(s)) out.push(s);
+    }
+    return out;
   };
 
   const byId = new Map();
@@ -232,12 +250,17 @@ function computeDownstreamRollup(
     if (memo.has(id)) return memo.get(id);
     const directConsumers = getCount(consumerCountsByEqId, id);
     const directOrders = getCount(orderCountsByEqId, id);
+    const directCritical = getCount(criticalCountsByEqId, id);
+    const directSamples = getSamples(criticalSamplesByEqId, id);
     if (stack.has(id)) {
       return {
         direct_consumers: directConsumers,
         total_consumers_downstream: directConsumers,
         direct_open_orders: directOrders,
         total_open_orders_downstream: directOrders,
+        direct_critical_consumers: directCritical,
+        total_critical_consumers_downstream: directCritical,
+        critical_sample_names: directSamples.slice(0, 2),
         downstream_equipment_count: 0,
         is_deenergized_downstream: Boolean(deenergizedById.get(id)),
       };
@@ -245,6 +268,8 @@ function computeDownstreamRollup(
     stack.add(id);
     let totalConsumers = directConsumers;
     let totalOrders = directOrders;
+    let totalCritical = directCritical;
+    let sampleNames = directSamples.slice(0, 2);
     let downstreamEqCount = 0;
 
     const children = childrenById.get(id) || [];
@@ -258,6 +283,8 @@ function computeDownstreamRollup(
       const cRoll = rollupNode(childId, stack);
       totalConsumers += cRoll.total_consumers_downstream;
       totalOrders += cRoll.total_open_orders_downstream;
+      totalCritical += cRoll.total_critical_consumers_downstream || 0;
+      sampleNames = mergeSamples(sampleNames, cRoll.critical_sample_names, 2);
       downstreamEqCount += 1 + cRoll.downstream_equipment_count;
     }
     stack.delete(id);
@@ -267,6 +294,9 @@ function computeDownstreamRollup(
       total_consumers_downstream: totalConsumers,
       direct_open_orders: directOrders,
       total_open_orders_downstream: totalOrders,
+      direct_critical_consumers: directCritical,
+      total_critical_consumers_downstream: totalCritical,
+      critical_sample_names: sampleNames,
       downstream_equipment_count: downstreamEqCount,
       is_deenergized_downstream: Boolean(deenergizedById.get(id)),
     };

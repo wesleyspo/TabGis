@@ -32,6 +32,7 @@
 
 | Documento | Conteúdo |
 |-----------|----------|
+| [API_SYSTEM_FUNCTIONAL_TECHNICAL.md](./mds/API_SYSTEM_FUNCTIONAL_TECHNICAL.md) | **Doc mestra:** API HTTP + tabelas de persistência (ordens, rede, topologia, equipas, calendários, clima) + contrato de cadastro estável |
 | [ARCHITECTURE_BPMN.md](./mds/ARCHITECTURE_BPMN.md) | Diagrama de colaboração (estilo BPMN) — módulos, GitHub, PostGIS, GeoServer, GeoSampa, Mongo (pendente), deploy |
 | [MODULE_TRACE.md](./mds/MODULE_TRACE.md) | Motor Trace (Trilha): caminho origem→destino com LCA, chaves pai/filho e precedência |
 | [EVENTS_ARCHITECTURE.md](./mds/EVENTS_ARCHITECTURE.md) | Schema `events`, API, exportação |

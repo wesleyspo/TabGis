@@ -88,6 +88,26 @@
                 </label>
               </div>
             </div>
+            <div id="operacao-tab-bar" class="operacao-tab-bar operacao-tab-bar--top" role="tablist" aria-label="Módulos de operação" hidden>
+              <button type="button" class="operacao-tab active" role="tab" aria-selected="true" data-tab="oms"
+                title="Ordens de serviço"><span data-i18n="UI_OP_TAB_OMS_SHORT">OMS</span></button>
+              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="mwm"
+                title="Equipes, rotas e deslocamentos"><span data-i18n="UI_OP_TAB_MWM_SHORT">MWM</span></button>
+              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="dms"
+                title="Telecomando remoto"><span data-i18n="UI_OP_TAB_DMS_SHORT">DMS</span></button>
+              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="ind"
+                title="Indicadores"><span data-i18n="UI_OP_TAB_IND_SHORT">IND</span></button>
+              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="smt"
+                title="Instalações e telemetria"><span data-i18n="UI_OP_TAB_SMT_SHORT">SMT</span></button>
+              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="top"
+                title="Rede e topologia"><span data-i18n="UI_OP_TAB_TOP_SHORT">TOP</span></button>
+              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="esq"
+                title="Esquemático"><span data-i18n="UI_OP_TAB_ESQ_SHORT">ESQ</span></button>
+              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="tmp"
+                title="Clima"><span data-i18n="UI_OP_TAB_TMP_SHORT">TMP</span></button>
+              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="aud"
+                title="Auditoria"><span data-i18n="UI_OP_TAB_AUD_SHORT">AUD</span></button>
+            </div>
           </div>
         </div>
 
@@ -315,6 +335,18 @@
                   <span class="toggle-track"><span class="toggle-thumb"></span></span>
                 </label>
               </div>
+              <div class="layer-heat-row">
+                <label class="layer-heat-label" for="network-domain-filter">
+                  <span data-i18n="UI_LAYER_NETWORK_DOMAIN">Domínio</span>
+                </label>
+                <select id="network-domain-filter" class="layer-heat-select" title="Filtrar segmentos por utility_domain">
+                  <option value="all" data-i18n="UI_LAYER_NETWORK_DOMAIN_ALL">Todos (Energia, Água, Gás, Telecom)</option>
+                  <option value="electric" data-i18n="UI_LAYER_NETWORK_DOMAIN_ELECTRIC">Energia eléctrica</option>
+                  <option value="water" data-i18n="UI_LAYER_NETWORK_DOMAIN_WATER">Água</option>
+                  <option value="gas" data-i18n="UI_LAYER_NETWORK_DOMAIN_GAS">Gás</option>
+                  <option value="telecom" data-i18n="UI_LAYER_NETWORK_DOMAIN_TELECOM">Telecom / FTTH</option>
+                </select>
+              </div>
               <div class="toggle-row" style="justify-content: flex-end; gap: 8px;">
                 <button type="button" id="network_span_draw_btn" class="mock-btn mock-btn--ghost" data-i18n="UI_NETWORK_SPAN_DRAW_BTN" data-i18n-title="UI_NETWORK_SPAN_DRAW_TITLE" title="Clique no mapa para adicionar vértices; duplo clique ou Enter conclui; Esc cancela.">Desenhar segmento</button>
               </div>
@@ -465,81 +497,121 @@
         <aside id="left-panel" class="left-panel">
           <div class="panel-body panel-body--operacao">
             <div class="operacao-top">
-            <div class="operacao-tab-bar" role="tablist" aria-label="Módulos de operação">
-              <button type="button" class="operacao-tab active" role="tab" aria-selected="true" data-tab="oms"
-                title="Ordens de serviço: ordem → tarefas → reclamações (eventos noutro módulo)."><span data-i18n="UI_OP_TAB_OMS">Ordens de serviço</span></button>
-              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="mwm"
-                title="Equipes em campo, rotas (48h) e deslocamentos — primeiro foco: estrutura de equipes (MWM)."><span data-i18n="UI_OP_TAB_MWM">Equipes, rotas e deslocamentos</span></button>
-              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="dms"
-                title="Telecomando e comando remoto de dispositivos e pontos de rede (DMS)."><span data-i18n="UI_OP_TAB_DMS">Telecomando remoto</span></button>
-              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="ind"
-                title="Indicadores operacionais, KPIs e painéis de desempenho (IND)."><span data-i18n="UI_OP_TAB_IND">Indicadores operacionais</span></button>
-              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="smt"
-                title="Instalações de campo, leituras e telemetria associada (SMT)."><span data-i18n="UI_OP_TAB_SMT">Instalações e telemetria</span></button>
-              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="esq"
-                title="Esquemático, unifilar e anotação de fluxo (ligação geográfica por elemento)."><span data-i18n="UI_OP_TAB_ESQ">Esquemático &amp; unifilar</span></button>
-              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="tmp"
-                title="Clima, condições ambientais e impacto em operações de campo (TMP)."><span data-i18n="UI_OP_TAB_TMP">Clima e operações de campo</span></button>
-              <button type="button" class="operacao-tab" role="tab" aria-selected="false" data-tab="aud"
-                title="Auditoria, trilhas de alterações e conformidade (AUD)."><span data-i18n="UI_OP_TAB_AUD">Auditoria e conformidade</span></button>
-            </div>
-            <button type="button" id="btn-close-operacao" class="close-btn operacao-close" title="Fechar">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"/>
-                <line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
-            </button>
+              <div class="operacao-filter-slot">
+                <div id="oms-filter-bar" class="oms-filter-bar" role="search" aria-label="Filtros OMS" hidden>
+                  <div class="oms-filter" data-msel-root="oms-filter-org">
+                    <span data-i18n="UI_OP_FILTER_ORG">Org</span>
+                    <div class="oms-msel" id="oms-filter-org"></div>
+                  </div>
+                  <label class="oms-filter">
+                    <span data-i18n="UI_OP_FILTER_START_GT">Início ≥</span>
+                    <input type="date" id="oms-filter-start" class="oms-filter__ctrl" />
+                  </label>
+                  <label class="oms-filter oms-filter--prio">
+                    <span data-i18n="UI_OP_FILTER_PRIORITY">Prioridade</span>
+                    <span class="oms-filter__prio-row">
+                      <input type="number" id="oms-filter-prio-from" class="oms-filter__ctrl oms-filter__ctrl--num" min="1" max="9" placeholder="de" title="De" />
+                      <span class="oms-filter__sep">–</span>
+                      <input type="number" id="oms-filter-prio-to" class="oms-filter__ctrl oms-filter__ctrl--num" min="1" max="9" placeholder="até" title="Até" />
+                    </span>
+                  </label>
+                  <div class="oms-filter" data-msel-root="oms-filter-base">
+                    <span data-i18n="UI_OP_FILTER_BASE">Base</span>
+                    <div class="oms-msel" id="oms-filter-base"></div>
+                  </div>
+                  <div class="oms-filter" data-msel-root="oms-filter-status">
+                    <span data-i18n="UI_OP_FILTER_STATUS">Estado</span>
+                    <div class="oms-msel" id="oms-filter-status"></div>
+                  </div>
+                  <div class="oms-filter" data-msel-root="oms-filter-type">
+                    <span data-i18n="UI_OP_FILTER_TYPE">Tipo</span>
+                    <div class="oms-msel" id="oms-filter-type"></div>
+                  </div>
+                  <button type="button" id="oms-filter-clear" class="mock-btn mock-btn--ghost oms-filter__clear" data-i18n="UI_OP_FILTER_CLEAR">Limpar</button>
+                </div>
+                <div id="mwm-filter-bar" class="oms-filter-bar" role="search" aria-label="Filtros MWM" hidden>
+                  <div class="oms-filter" data-msel-root="mwm-filter-org">
+                    <span data-i18n="UI_OP_FILTER_ORG">Org</span>
+                    <div class="oms-msel" id="mwm-filter-org"></div>
+                  </div>
+                  <div class="oms-filter" data-msel-root="mwm-filter-type">
+                    <span data-i18n="UI_OP_FILTER_TYPE">Tipo</span>
+                    <div class="oms-msel" id="mwm-filter-type"></div>
+                  </div>
+                  <div class="oms-filter" data-msel-root="mwm-filter-status">
+                    <span data-i18n="UI_OP_FILTER_STATUS">Estado</span>
+                    <div class="oms-msel" id="mwm-filter-status"></div>
+                  </div>
+                  <div class="oms-filter" data-msel-root="mwm-filter-zone">
+                    <span data-i18n="UI_OP_COL_ZONE">Zona</span>
+                    <div class="oms-msel" id="mwm-filter-zone"></div>
+                  </div>
+                  <div class="oms-filter" data-msel-root="mwm-filter-skill">
+                    <span data-i18n="UI_OP_COL_SKILL">Skill</span>
+                    <div class="oms-msel" id="mwm-filter-skill"></div>
+                  </div>
+                  <button type="button" id="mwm-filter-clear" class="mock-btn mock-btn--ghost oms-filter__clear" data-i18n="UI_OP_FILTER_CLEAR">Limpar</button>
+                </div>
+              </div>
+              <button type="button" id="btn-close-operacao" class="close-btn operacao-close" title="Fechar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"/>
+                  <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
             </div>
 
             <div class="operacao-panels">
               <!-- OMS — ordem → tarefas / reclamações (eventos fora desta listagem) -->
-              <section class="operacao-panel active" data-panel="oms" role="tabpanel">
-                <div class="mock-form-inline" style="margin-bottom: 4px;">
-                  <button type="button" id="btn-toggle-mwm-routes" class="mock-btn-ir mock-btn-ir--secondary" aria-pressed="false">
-                    <span data-i18n="UI_OP_BTN_SHOW_TEAMS">Exibir equipes em rota</span>
-                  </button>
-                  <p class="mock-hint mock-hint--oms-above-grid" data-i18n="UI_OP_ORDERS_HINT">Ordens ativas (sem eventos). Clique em uma linha para abrir a folha com tarefas e reclamações. O mapa distingue tipo, equipe e estado.</p>
+              <section class="operacao-panel active" data-panel="oms" role="tabpanel" aria-hidden="false">
+                <div class="oms-subnav" role="tablist" aria-label="OMS">
+                  <button type="button" class="oms-subnav__btn is-active" data-oms-view="orders" aria-selected="true" data-i18n="UI_OP_OMS_VIEW_ORDERS">Ordens</button>
+                  <button type="button" class="oms-subnav__btn" data-oms-view="calls" aria-selected="false" data-i18n="UI_OP_OMS_VIEW_CALLS">Chamadas</button>
                 </div>
-                <p id="oms-orders-status" class="mock-hint mock-hint--status" hidden></p>
-                <div class="oms-orders-table-scroll mock-table-wrap mock-table-wrap--orders-wide mock-table-wrap--orders-refined">
-                  <table id="oms-orders-table" class="mock-table mock-table--orders-wide mock-table--orders-compact mock-table--orders-oms">
-                    <thead>
-                      <tr>
-                        <th class="wo-sortable wo-th-sticky" tabindex="0" role="columnheader" data-wo-sort="code" data-i18n="UI_OP_COL_ORDER_CODE">Nº Ordem</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="start" data-i18n="UI_OP_COL_START_TIME">Início</th>
-                        <th class="wo-icon-col wo-th-ico wo-sortable" tabindex="0" role="columnheader" data-wo-sort="hours" data-i18n-title="UI_TT_HOURS_OPEN"><span aria-hidden="true">⏱</span></th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="status" data-i18n="UI_OP_COL_ORDER_STATUS">Est.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="category" data-i18n="UI_OP_COL_CAT">Cat.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="type" data-i18n="UI_OP_COL_TYPE_ABBR">T</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="org" data-i18n="UI_OP_COL_ORG_SHORT">Org.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="loc" data-i18n="UI_OP_COL_LOC_SHORT">Loc.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="equip" data-i18n="UI_OP_COL_EQUIP_SHORT">Eq.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="feeder" data-i18n="UI_OP_COL_FEEDER" data-i18n-title="UI_TT_FEEDER_GRID">Alim.</th>
-                        <th class="wo-icon-col wo-th-ico wo-sortable" tabindex="0" role="columnheader" data-wo-sort="affected" data-i18n-title="UI_TT_AFFECTED"><span aria-hidden="true">⌂</span></th>
-                        <th class="wo-icon-col wo-th-ico wo-sortable" tabindex="0" role="columnheader" data-wo-sort="complaints" data-i18n-title="UI_TT_COMPLAINTS"><span aria-hidden="true">◆</span></th>
-                        <th class="wo-icon-col wo-th-ico wo-sortable" tabindex="0" role="columnheader" data-wo-sort="flags" data-i18n-title="UI_OP_COL_FLAGS_SHORT"><span aria-hidden="true">⚑</span></th>
-                        <th class="wo-icon-col wo-th-ico wo-sortable" tabindex="0" role="columnheader" data-wo-sort="priority" data-i18n-title="UI_TT_PRIORITY_LETTER"><span aria-hidden="true">#</span></th>
-                        <th class="wo-icon-col wo-th-ico wo-sortable" tabindex="0" role="columnheader" data-wo-sort="pos" data-i18n-title="UI_TT_POS_SCORE"><span aria-hidden="true">⌖</span></th>
-                        <th class="wo-icon-col wo-th-ico wo-sortable" tabindex="0" role="columnheader" data-wo-sort="cb_hum" data-i18n-title="UI_TT_CALLBACK_HUM"><span class="wo-th-emoji" aria-hidden="true">📞</span></th>
-                        <th class="wo-icon-col wo-th-ico wo-sortable" tabindex="0" role="columnheader" data-wo-sort="cb_auto" data-i18n-title="UI_TT_CALLBACK_AUTO"><span class="wo-th-emoji" aria-hidden="true">💻</span></th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="team" data-i18n="UI_OP_COL_TEAM">Eqp.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="owner" data-i18n="UI_OP_COL_ORDER_OWNER">Resp.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="updated" data-i18n="UI_OP_COL_ACT">Act.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="lock" data-i18n="UI_OP_COL_BLOQ">Blq.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="descr" data-i18n="UI_OP_COL_DET">Det.</th>
-                        <th class="wo-sortable" tabindex="0" role="columnheader" data-wo-sort="summary" data-i18n="UI_OP_COL_ORDER_SUMMARY">Resumo</th>
-                        <th></th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody id="oms-orders-tbody">
-                    </tbody>
-                  </table>
+                <div id="oms-view-orders" class="oms-view">
+                  <p id="oms-orders-status" class="mock-hint mock-hint--status" hidden></p>
+                  <p class="mock-hint oms-grid-hint" data-i18n="UI_OP_OMS_GRID_HINT">Botão direito no cabeçalho: ordem e visibilidade das colunas. Em ecrã estreito só cabem as de maior prioridade.</p>
+                  <div class="oms-orders-table-scroll mock-table-wrap mock-table-wrap--orders-wide mock-table-wrap--orders-refined">
+                    <table id="oms-orders-table" class="mock-table mock-table--orders-compact mock-table--orders-oms">
+                      <thead>
+                        <tr id="oms-orders-thead-row"></tr>
+                      </thead>
+                      <tbody id="oms-orders-tbody">
+                      </tbody>
+                    </table>
+                  </div>
+                  <div id="oms-col-ctx" class="oms-col-ctx" hidden role="menu" aria-label="Configuração de coluna"></div>
+                </div>
+                <div id="oms-view-calls" class="oms-view" hidden>
+                  <p id="oms-calls-status" class="mock-hint mock-hint--status" hidden></p>
+                  <p class="mock-hint" data-i18n="UI_OP_OMS_CALLS_HINT">Gestão de chamadas/reclamações ligadas a ordens (`operations.work_order_complaint`). O modelo canónico `oms.call` está preparado no schema.</p>
+                  <div class="mock-table-wrap mock-table-wrap--wide">
+                    <table class="mock-table mock-table--orders-compact" id="oms-calls-table">
+                      <thead>
+                        <tr>
+                          <th data-i18n="UI_OP_COL_COMPLAINT_REF">Ref.</th>
+                          <th data-i18n="UI_OP_COL_ORDER_CODE">Nº Ordem</th>
+                          <th data-i18n="UI_OP_COL_CHANNEL">Canal</th>
+                          <th data-i18n="UI_OP_COL_CALLER">Interlocutor</th>
+                          <th data-i18n="UI_OP_COL_ORDER_STATUS">Estado</th>
+                          <th data-i18n="UI_OP_COL_ORDER_SUMMARY">Resumo</th>
+                          <th data-i18n="UI_OP_COL_RECEIVED">Recebida</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="oms-calls-tbody"></tbody>
+                    </table>
+                  </div>
                 </div>
               </section>
 
               <!-- MWM — Equipas; rotas 48h e deslocamentos -->
-              <section class="operacao-panel" data-panel="mwm" role="tabpanel">
+              <section class="operacao-panel" data-panel="mwm" role="tabpanel" hidden aria-hidden="true">
+                <div class="mock-form-inline" style="margin-bottom: 4px;">
+                  <button type="button" id="btn-toggle-mwm-routes" class="mock-btn-ir" aria-pressed="true">
+                    <span data-i18n="UI_OP_BTN_HIDE_TEAMS_ROUTES">Ocultar equipes em rota</span>
+                  </button>
+                </div>
                 <h4 class="mock-section-title" data-i18n="UI_OP_TEAMS_TITLE">Equipas em campo</h4>
                 <p class="mock-hint" data-i18n="UI_OP_TEAMS_HINT">Posição mais recente reportada por equipe. Utilize «Ir para o mapa» para centrar a vista operacional na última coordenada conhecida.</p>
                 <p id="mwm-routes-48h-summary" class="mock-hint" data-i18n="UI_OP_MWM_ROUTES_48H_LOADING">A carregar rotas operacionais (48 h)…</p>
@@ -571,7 +643,7 @@
                 </div>
               </section>
 
-              <section class="operacao-panel" data-panel="dms" role="tabpanel">
+              <section class="operacao-panel" data-panel="dms" role="tabpanel" hidden aria-hidden="true">
                 <h4 class="mock-section-title" data-i18n="UI_OP_DMS_TITLE">Telecomando & Supervisão SCADA (DMS)</h4>
                 <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">Painel integrado de chaves telemedidas, travas de segurança LOTO/Hold Tag e estado de fronteiras NA/NF sincronizado com o Unifilar Didático (ESQ).</p>
                 <div id="dms-live-root" class="mock-table-wrap">
@@ -579,7 +651,7 @@
                 </div>
               </section>
 
-              <section class="operacao-panel" data-panel="ind" role="tabpanel">
+              <section class="operacao-panel" data-panel="ind" role="tabpanel" hidden aria-hidden="true">
                 <h4 class="mock-section-title" data-i18n="UI_OP_IND_TITLE">Indicadores Operacionais (OMS / Multi-Utility)</h4>
                 <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">KPIs em tempo real consolidando Ordens OMS, Clientes Afetados, CHI estimado, Equipes MWM e Anomalias Topológicas na rede.</p>
                 <div id="ind-live-root">
@@ -587,7 +659,7 @@
                 </div>
               </section>
 
-              <section class="operacao-panel" data-panel="smt" role="tabpanel">
+              <section class="operacao-panel" data-panel="smt" role="tabpanel" hidden aria-hidden="true">
                 <h4 class="mock-section-title" data-i18n="UI_OP_SMT_TITLE">Instalações, Telemetria & Contingência Legado (SMT)</h4>
                 <p class="mock-hint" data-i18n="UI_OP_MODULE_AUDIT_NOTE">Fluxos e grandezas em tempo real por domínio (kW/kVAr, L/s e mca, Nm³/h e bar, dBm e dB) e status da ponte Smallworld GE / Oracle Spatial / SCADA.</p>
                 <div id="smt-live-root">
@@ -595,7 +667,47 @@
                 </div>
               </section>
 
-              <section class="operacao-panel" data-panel="esq" role="tabpanel">
+              <section class="operacao-panel" data-panel="top" role="tabpanel" hidden aria-hidden="true">
+                <h4 class="mock-section-title" data-i18n="UI_OP_TOP_TITLE">Rede &amp; Topologia</h4>
+                <p class="mock-hint" data-i18n="UI_OP_TOP_HINT">Domínio próprio da malha técnica sobre as vias: segmentos em <code>gis.network_span</code> com topologia nativa PostGIS (<code>tabgis_utilities_topo</code>), filtro por <code>utility_domain</code> e desenho de novos trechos.</p>
+                <p id="topology-panel-status" class="mock-hint mock-hint--status" hidden></p>
+                <div class="mock-form-inline" style="margin-bottom: 8px; gap: 8px; flex-wrap: wrap; align-items: center;">
+                  <label for="topology-domain-filter" class="esq-label" data-i18n="UI_LAYER_NETWORK_DOMAIN">Domínio</label>
+                  <select id="topology-domain-filter" class="esq-select" aria-label="Filtrar rede por domínio">
+                    <option value="all" data-i18n="UI_LAYER_NETWORK_DOMAIN_ALL">Todos (Energia, Água, Gás, Telecom)</option>
+                    <option value="electric" data-i18n="UI_LAYER_NETWORK_DOMAIN_ELECTRIC">Energia eléctrica</option>
+                    <option value="water" data-i18n="UI_LAYER_NETWORK_DOMAIN_WATER">Água</option>
+                    <option value="gas" data-i18n="UI_LAYER_NETWORK_DOMAIN_GAS">Gás</option>
+                    <option value="telecom" data-i18n="UI_LAYER_NETWORK_DOMAIN_TELECOM">Telecom / FTTH</option>
+                  </select>
+                  <button type="button" id="topology-refresh-btn" class="mock-btn" data-i18n="UI_OP_TOP_REFRESH">Actualizar malha</button>
+                  <button type="button" id="topology-focus-map-btn" class="mock-btn-ir" data-i18n="UI_OP_TOP_FOCUS_MAP">Ver rede no mapa</button>
+                </div>
+                <div id="topology-meta-root" class="mock-hint" style="margin-bottom: 8px;"></div>
+                <div class="topo-legend" aria-label="Legenda de domínio">
+                  <span class="topo-legend-item"><span class="topo-legend-swatch topo-legend-swatch--electric"></span> Energia</span>
+                  <span class="topo-legend-item"><span class="topo-legend-swatch topo-legend-swatch--water"></span> Água</span>
+                  <span class="topo-legend-item"><span class="topo-legend-swatch topo-legend-swatch--gas"></span> Gás</span>
+                  <span class="topo-legend-item"><span class="topo-legend-swatch topo-legend-swatch--telecom"></span> Telecom</span>
+                </div>
+                <div class="mock-table-wrap">
+                  <table class="mock-table">
+                    <thead>
+                      <tr>
+                        <th data-i18n="UI_OP_TOP_COL_CODE">Código</th>
+                        <th data-i18n="UI_LAYER_NETWORK_DOMAIN">Domínio</th>
+                        <th data-i18n="UI_OP_TOP_COL_LENGTH">Comp. (m)</th>
+                        <th data-i18n="UI_OP_TOP_COL_TOPO">Topo</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody id="topology-spans-tbody">
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section class="operacao-panel" data-panel="esq" role="tabpanel" hidden aria-hidden="true">
                 <h4 class="mock-section-title" data-i18n="UI_OP_ESQ_TITLE">Esquemático de rede e Unifilar Didático</h4>
                 <p class="mock-hint" data-i18n="UI_OP_ESQ_HINT">Framework didático de diagramas de rede Multi-Utility (Energia, Água, Gás e Telecom): Unifilar em escada, Galhos Ortogonais (Leste/Oeste/Socorro NA) e Trilha de dependência (origem→destino), com estado por fase/fluido, bloqueio SCADA e vínculo geográfico bidirecional «Ir para o mapa» ↔ «Ver no Unifilar».</p>
                 <p id="esq-panel-status" class="mock-hint mock-hint--status" hidden></p>
@@ -612,9 +724,9 @@
                   <select id="esq-view-select" class="esq-select" disabled aria-label="Circuito">
                   </select>
                   <span class="esq-mode-group" role="group" aria-label="Modo de visualização">
-                    <button type="button" id="esq-mode-trace" class="esq-mode-btn is-active" aria-pressed="true" data-i18n="UI_OP_ESQ_MODE_TRACE">Caminho de rede</button>
-                    <button type="button" id="esq-mode-ladder" class="esq-mode-btn" aria-pressed="false" data-i18n="UI_OP_ESQ_MODE_LADDER">Unifilar</button>
+                    <button type="button" id="esq-mode-ladder" class="esq-mode-btn is-active" aria-pressed="true" data-i18n="UI_OP_ESQ_MODE_LADDER">Unifilar</button>
                     <button type="button" id="esq-mode-branches" class="esq-mode-btn" aria-pressed="false" data-i18n="UI_OP_ESQ_MODE_BRANCHES">Ramos / Galhos</button>
+                    <button type="button" id="esq-mode-trace" class="esq-mode-btn" aria-pressed="false" data-i18n="UI_OP_ESQ_MODE_TRACE">Caminho de rede</button>
                   </span>
                   <label class="esq-anomaly-toggle" title="Destaca chaves fora do estado normal, bloqueios SCADA (LOTO) e trechos afetados a jusante">
                     <input type="checkbox" id="esq-filter-abnormal" />
@@ -641,7 +753,7 @@
                 </div>
               </section>
 
-              <section class="operacao-panel" data-panel="tmp" role="tabpanel">
+              <section class="operacao-panel" data-panel="tmp" role="tabpanel" hidden aria-hidden="true">
                 <h4 class="mock-section-title" data-i18n="UI_OP_TMP_TITLE">Clima</h4>
                 <p class="mock-hint">
                   Previsão indicativa para <strong>São Paulo (centro)</strong> via
@@ -677,7 +789,7 @@
                 </p>
               </section>
 
-              <section class="operacao-panel" data-panel="aud" role="tabpanel">
+              <section class="operacao-panel" data-panel="aud" role="tabpanel" hidden aria-hidden="true">
                 <h4 class="mock-section-title" data-i18n="UI_OP_AUD_TITLE">Auditoria</h4>
                 <p class="mock-hint" data-i18n="UI_OP_AUD_POLICY">Nada é apagado das tabelas principais do schema operations sem cópia prévia para audit.operations_row_archive. Inclui trilhas relevantes dos módulos IND, DMS, SMT e TMP quando aplicável.</p>
                 <h5 class="mock-subtitle" data-i18n="UI_OP_AUD_ARCHIVE_TITLE">Arquivo pré-delete (operations)</h5>
@@ -1216,7 +1328,17 @@
       integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
       crossorigin=""
     ></script>
+    <!-- Contingência: se o CDN falhar (DNS/offline), activa stub L.* para Operação/ESQ. -->
+    <script src="./vendor/leaflet-offline-bridge.js"></script>
     <script src="./vendor/leaflet-heat.js"></script>
+    <!-- Grafo da Rede Primária (IEC → classify → layout → route → render) -->
+    <script src="./modules/primary-network-graph/symbols.js"></script>
+    <script src="./modules/primary-network-graph/classify.js"></script>
+    <script src="./modules/primary-network-graph/layout.js"></script>
+    <script src="./modules/primary-network-graph/route.js"></script>
+    <script src="./modules/primary-network-graph/render.js"></script>
+    <script src="./modules/primary-network-graph/index.js"></script>
+    <script src="./omsGridColumns.js"></script>
     <script src="./main.js"></script>
   </body>
 </html>

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <title>TabGis SLD Harness</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    body { margin: 0; background: #020617; color: #e2e8f0; font-family: system-ui, sans-serif; }
+    #status { padding: 8px 12px; font-size: 12px; opacity: 0.85; }
+    #mount { padding: 8px 12px 24px; }
+  </style>
+</head>
+<body>
+  <div id="status">A carregar vista densa…</div>
+  <div id="mount"></div>
+  <script src="/modules/primary-network-graph/symbols.js"></script>
+  <script src="/modules/primary-network-graph/classify.js"></script>
+  <script src="/modules/primary-network-graph/layout.js"></script>
+  <script src="/modules/primary-network-graph/route.js"></script>
+  <script src="/modules/primary-network-graph/render.js"></script>
+  <script src="/modules/primary-network-graph/index.js"></script>
+  <script>
+    (function () {
+      const params = new URLSearchParams(location.search);
+      const viewCode = params.get("view") || "mv_dense_circuito_norte";
+      const showTies = params.get("ties") === "1";
+      const showSecondaries = params.get("sec") === "1";
+      const expandFirst = params.get("expand") === "1";
+      const status = document.getElementById("status");
+      const mount = document.getElementById("mount");
+
+      function escapeHtml(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function buildTopo(detail, focusEquipmentCode) {
+        const nodes = (detail.nodes || []).slice();
+        const edges = detail.edges || [];
+        const byId = new Map();
+        const childrenMap = new Map();
+        const parentMap = new Map();
+        nodes.forEach((n) => {
+          byId.set(Number(n.id), n);
+          childrenMap.set(Number(n.id), []);
+        });
+        const tieEdges = [];
+        edges.forEach((e) => {
+          const f = Number(e.from_node_id);
+          const t = Number(e.to_node_id);
+          if (String(e.edge_kind || "") === "tie_open") {
+            tieEdges.push(e);
+            return;
+          }
+          if (byId.has(f) && byId.has(t)) {
+            childrenMap.get(f).push(t);
+            if (!parentMap.has(t)) parentMap.set(t, f);
+          }
+        });
+        const roots = nodes.filter((n) => !parentMap.has(Number(n.id)));
+        let focusNode = roots[0] || nodes[0];
+        if (focusEquipmentCode) {
+          const hit = nodes.find(
+            (n) =>
+              (n.props && n.props.equipment_code === focusEquipmentCode) ||
+              String(n.label || "").includes(focusEquipmentCode)
+          );
+          if (hit) focusNode = hit;
+        }
+        const tieNodes = nodes.filter((n) => {
+          const op = n.operational_state || {};
+          return op.is_tie_switch || (n.props && n.props.is_tie);
+        });
+        return {
+          nodes,
+          edges,
+          byId,
+          parentMap,
+          childrenMap,
+          roots,
+          focusNode,
+          upstreamNodes: [],
+          upstreamSet: new Set(),
+          downstreamNodes: [],
+          downstreamSet: new Set(),
+          tieNodes,
+          tieEdges,
+        };
+      }
+
+      async function main() {
+        const listRes = await fetch("/api/schematic/views");
+        const list = await listRes.json();
+        const views = Array.isArray(list) ? list : list.views || [];
+        const view = views.find((v) => v.code === viewCode) || views[0];
+        if (!view) {
+          status.textContent = "Vista não encontrada: " + viewCode;
+          return;
+        }
+        const detailRes = await fetch("/api/schematic/views/" + view.id);
+        const detail = await detailRes.json();
+        const topo = buildTopo(detail, params.get("focus"));
+        const PNG = window.TabGisPrimaryNetworkGraph;
+        const deps = {
+          escapeHtml,
+          uiText: (k, fb) => fb,
+          deriveClientNodeOperationalState: (n) => n.operational_state || {},
+          getPhaseEntryFromOp: () => null,
+        };
+
+        let opts = {
+          highlight: true,
+          showSecondaries,
+          showTies,
+          showBay: params.get("bay") !== "0",
+          expandedIds: [],
+          preferredSpineNodeId: null,
+        };
+        if (expandFirst && PNG.classify) {
+          const memo = new Map();
+          const spine = PNG.classify.buildPrimarySpine(topo, memo, null) || [];
+          for (let i = 0; i < spine.length; i += 1) {
+            const groups = PNG.classify.lateralsUnder(topo, spine[i], memo);
+            if (groups && groups.length) {
+              opts.expandedIds = [Number(spine[i].id)];
+              break;
+            }
+          }
+        }
+
+        function bindAndPaint() {
+          mount.innerHTML = PNG.renderCard(detail, topo, deps, opts);
+          const card = mount.querySelector("[data-png-root]") || mount;
+
+          const syncOptsFromToolbar = () => {
+            if (PNG.readToolbarOpts) {
+              opts = PNG.readToolbarOpts(card, opts);
+            }
+            bindAndPaint();
+          };
+          card.querySelector(".png-opt-highlight")?.addEventListener("change", syncOptsFromToolbar);
+          card.querySelector(".png-opt-secondaries")?.addEventListener("change", syncOptsFromToolbar);
+          card.querySelector(".png-opt-ties")?.addEventListener("change", syncOptsFromToolbar);
+          card.querySelector(".png-opt-bay")?.addEventListener("change", syncOptsFromToolbar);
+          card.querySelector(".png-opt-full")?.addEventListener("change", syncOptsFromToolbar);
+          card.querySelector(".png-opt-clear-spine")?.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            opts = PNG.setPreferredSpine
+              ? PNG.setPreferredSpine(opts, null)
+              : Object.assign({}, opts, { preferredSpineNodeId: null });
+            bindAndPaint();
+          });
+
+          if (PNG.bindTooltips) PNG.bindTooltips(mount);
+          if (PNG.bindExpandChips) {
+            PNG.bindExpandChips(card, (primaryId) => {
+              opts = PNG.toggleExpandedPrimary
+                ? PNG.toggleExpandedPrimary(opts, primaryId)
+                : opts;
+              bindAndPaint();
+            });
+          }
+          if (PNG.bindPromoteSpine) {
+            PNG.bindPromoteSpine(card, (nodeId) => {
+              opts = PNG.setPreferredSpine
+                ? PNG.setPreferredSpine(opts, nodeId)
+                : Object.assign({}, opts, { preferredSpineNodeId: Number(nodeId) });
+              bindAndPaint();
+            });
+          }
+          if (PNG.bindGeoGoldenRule) {
+            PNG.bindGeoGoldenRule(mount, deps);
+          }
+          if (PNG.scrollToFocusOrAlert) {
+            requestAnimationFrame(() => PNG.scrollToFocusOrAlert(mount));
+          }
+
+          status.textContent =
+            "OK " +
+            view.code +
+            " · nós=" +
+            (detail.nodes || []).length +
+            " · ties=" +
+            (opts.showTies ? "on" : "off") +
+            " · bay=" +
+            (opts.showBay !== false ? "on" : "off") +
+            " · prefer=" +
+            (opts.preferredSpineNodeId != null ? opts.preferredSpineNodeId : "auto") +
+            " · domain=" +
+            ((view.metadata && (view.metadata.utility_domain || view.metadata.domain)) ||
+              "?") +
+            " · v" +
+            (PNG.version || "?");
+          document.body.setAttribute("data-sld-ready", "1");
+          document.body.setAttribute(
+            "data-png-preferred",
+            opts.preferredSpineNodeId != null ? String(opts.preferredSpineNodeId) : ""
+          );
+          document.body.setAttribute(
+            "data-utility-domain",
+            String(
+              (view.metadata && (view.metadata.utility_domain || view.metadata.domain)) || ""
+            )
+          );
+        }
+
+        bindAndPaint();
+      }
+      main().catch((err) => {
+        status.textContent = "ERRO: " + err.message;
+        document.body.setAttribute("data-sld-ready", "0");
+      });
+    })();
+  </script>
+</body>
+</html>

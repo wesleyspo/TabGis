@@ -67,6 +67,8 @@ Parâmetros TabGis:
 | **`infra/sql/21_postgis_topology_utilities.sql`** | Extensão, topologia, tabela, camada TopoGeometry, três segmentos demo que partilham vértices (validação de fusão de nós). |
 | **`infra/sql/22_topology_span_write_support.sql`** | Coluna `updated_at`; trigger **BEFORE DELETE** de arquivo em `audit.operations_row_archive` (mesma função genérica do schema `operations`); vista `gis.v_network_span_wms`. |
 | **`infra/sql/23_topology_prune_orphan_primitives.sql`** | Função `gis.prune_orphan_topology_primitives(dry_run)` — remove arestas órfãs e nós isolados; exposta em `POST /api/topology/maintenance/prune`. |
+| **`infra/sql/32_network_spans_on_vias_multi_domain.sql`** | Malha demo `NET_VIA_DEMO_*` (electric / water / gas / telecom) gerada com `landbase.route_line_snapped_to_vias` sobre `landbase.vias_alvo_sp` + rematerialização `toTopoGeom`. |
+| **`infra/sql/33_network_topology_domain_ui_i18n.sql`** | Chaves i18n da guia Operação **Rede & Topologia** e do filtro de domínio nas Camadas. |
 
 ### Camada de mapa (GeoServer + Leaflet)
 

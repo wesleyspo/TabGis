@@ -114,3 +114,4 @@ Permite que um gateway SCADA (DNP3/ICCP/IEC 61850) ou BOT operacional atualize e
   "reactive_power_kvar": 135.0
 }
 ```
+
